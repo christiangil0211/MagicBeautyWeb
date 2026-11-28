@@ -105,11 +105,9 @@
     </div>
 
     <!--
-      Mientras el portal es la única experiencia pública, los visitantes no ven el
-      menú (las pestañas viven en el portal). Con permiso de administración se
-      muestran las categorías, el portal como una opción más y el back office.
+      Menú de categorías visible para todos, con o sin sesión. Solo el back office
+      ("Gestionar y administrar") depende de que la sesión pueda administrar.
     -->
-    @if (showMenu()) {
     <nav class="store-menu" (mouseleave)="leaveMenu($event)" (mouseenter)="stopTrackingOutside()">
         @for (item of menu(); track item.id) {
           <div class="store-menu__item" (mouseenter)="openMegaMenu(item.id)" (focusin)="openMegaMenu(item.id)">
@@ -168,7 +166,6 @@
         </div>
       }
     </nav>
-    }
   </header>
 
   <main class="store-content">
@@ -307,13 +304,11 @@
         </a>
       }
 
-      @if (showMenu()) {
-        <span class="mobile-menu-links__heading">Categorías</span>
+      <span class="mobile-menu-links__heading">Categorías</span>
 
-        <div class="mobile-category-tree">
-          <ng-container *ngTemplateOutlet="mobileCategoryBranches; context: { $implicit: menu() }" />
-        </div>
-      }
+      <div class="mobile-category-tree">
+        <ng-container *ngTemplateOutlet="mobileCategoryBranches; context: { $implicit: menu() }" />
+      </div>
 
       @if (canManageStore()) {
         <span class="mobile-menu-links__heading">Gestionar y administrar</span>
