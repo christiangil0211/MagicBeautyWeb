@@ -181,23 +181,11 @@ function createPortalLayout(
   return Object.assign(fixture, { getMenu });
 }
 
-it('does not request the category menu for visitors, who never see it', async () => {
-  const fixture = createPortalLayout(false);
-  await fixture.whenStable();
-
-  expect(fixture.getMenu).not.toHaveBeenCalled();
-});
-
-it('requests the menu once, when the session turns out to be authenticated', async () => {
+it('requests the category menu once for visitors, even if the session changes later', async () => {
   const isAuthenticated = signal(false);
   const fixture = createPortalLayout(false, undefined, isAuthenticated);
   await fixture.whenStable();
-  expect(fixture.getMenu).not.toHaveBeenCalled();
 
-  isAuthenticated.set(true);
-  await fixture.whenStable();
-  isAuthenticated.set(false);
-  await fixture.whenStable();
   isAuthenticated.set(true);
   await fixture.whenStable();
 
@@ -205,20 +193,23 @@ it('requests the menu once, when the session turns out to be authenticated', asy
   expect(fixture.componentInstance.menu().map(item => item.slug)).toEqual(['root']);
 });
 
-it('requests the menu when the ecommerce navigation is enabled', async () => {
-  const fixture = createPortalLayout(false);
-  fixture.componentRef.setInput('ecommerceNavigation', true);
+it('shows the category menu to visitors without the back office', async () => {
+  const fixture = createPortalLayout(false, undefined, signal(false));
   await fixture.whenStable();
+  const nav = fixture.nativeElement.querySelector('.store-menu') as HTMLElement;
+  const labels = Array.from(nav.querySelectorAll('.store-menu__link')).map(link => link.textContent?.replace(/\s+/g, ' ').trim());
 
-  expect(fixture.getMenu).toHaveBeenCalledTimes(1);
-});
-
-it('hides the whole navigation menu from visitors while the portal is the only experience', async () => {
-  const fixture = createPortalLayout(false);
-  await fixture.whenStable();
-  expect(fixture.nativeElement.querySelector('.store-menu')).toBeNull();
+  expect(labels).toEqual(['Root', 'Hazte mayorista']);
   expect(fixture.nativeElement.textContent).not.toContain('Gestionar y administrar');
   expect(fixture.nativeElement.textContent).not.toContain('Favoritos');
+});
+
+it('hides the back office from a signed-in customer who cannot manage the store', async () => {
+  const fixture = createPortalLayout(false, undefined, signal(true));
+  await fixture.whenStable();
+
+  expect(fixture.nativeElement.querySelector('.store-menu')).not.toBeNull();
+  expect(fixture.nativeElement.textContent).not.toContain('Gestionar y administrar');
 });
 
 it('shows the menu to an administrator with the wholesale page as one more option', async () => {
