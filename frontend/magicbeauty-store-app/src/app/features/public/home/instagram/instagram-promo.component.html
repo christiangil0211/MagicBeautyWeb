@@ -1,0 +1,53 @@
+<section class="ig-promo" aria-labelledby="ig-promo-title">
+  <span class="ig-promo__badge" aria-hidden="true">
+    <i class="pi pi-instagram"></i>
+  </span>
+
+  <div class="ig-promo__text">
+    <h2 id="ig-promo-title" class="ig-promo__title">
+      Síguenos y llévate <span class="ig-promo__discount">{{ discount }} % OFF</span> en tu primera compra
+    </h2>
+    <p class="ig-promo__subtitle">
+      Síguenos en Instagram y escríbenos <strong>{{ keyword }}</strong> por mensaje directo. Te enviamos tu código al instante.
+    </p>
+
+    <ul class="ig-promo__social" aria-label="Nuestras redes sociales">
+      @for (link of socialLinks; track link.name) {
+        <li>
+          <a [href]="link.url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="link.name" [title]="link.name">
+            <i [class]="link.icon" aria-hidden="true"></i>
+          </a>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <div class="ig-promo__actions">
+    <a class="ig-promo__btn ig-promo__btn--primary" [href]="dmUrl" target="_blank" rel="noopener noreferrer">
+      <i class="pi pi-send" aria-hidden="true"></i> Escribir por Instagram
+    </a>
+
+    <button type="button" class="ig-promo__btn ig-promo__btn--outline" (click)="copyKeyword()">
+      @switch (copyState()) {
+        @case ('copied') {
+          <i class="pi pi-check" aria-hidden="true"></i> Copiado
+        }
+        @case ('failed') {
+          <i class="pi pi-times" aria-hidden="true"></i> No se pudo copiar
+        }
+        @default {
+          <i class="pi pi-copy" aria-hidden="true"></i> Copiar {{ keyword }}
+        }
+      }
+    </button>
+
+    <!-- Aviso para lectores de pantalla; el texto visible ya cambia en el botón. -->
+    <span class="ig-promo__status" role="status">
+      @if (copyState() === 'copied') {
+        {{ keyword }} copiado al portapapeles
+      } @else if (copyState() === 'failed') {
+        No se pudo copiar. La palabra clave es {{ keyword }}.
+      }
+    </span>
+  </div>
+</section>

@@ -23,6 +23,9 @@ import { HomeFallbackComponent } from './home-fallback.component';
 import { HomeFavoritesComponent } from './home-favorites.component';
 import { HomeCategoryCarouselsComponent } from './home-category-carousels.component';
 import { HOME_API_TIMEOUT_MS, HomeSectionState } from './home-sections';
+import { InstagramPromoComponent } from './instagram/instagram-promo.component';
+import { InstagramReelsComponent } from './instagram/instagram-reels.component';
+import { InstagramStoriesComponent } from './instagram/instagram-stories.component';
 
 /** "Compra por categoría" muestra como máximo una fila de 8. */
 const HOME_CATEGORIES_MAX = 8;
@@ -48,7 +51,17 @@ function formatHour(time: string): string {
  */
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, ToastModule, HomeFavoritesComponent, HomeFallbackComponent, HomeBrandLogosComponent, HomeCategoryCarouselsComponent],
+  imports: [
+    RouterLink,
+    ToastModule,
+    HomeFavoritesComponent,
+    HomeFallbackComponent,
+    HomeBrandLogosComponent,
+    HomeCategoryCarouselsComponent,
+    InstagramPromoComponent,
+    InstagramStoriesComponent,
+    InstagramReelsComponent
+  ],
   providers: [MessageService],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss'

@@ -1,0 +1,516 @@
+/* Sin historias el host no ocupa nada (ni margen): el inicio queda como antes. */
+:host {
+  display: block;
+}
+
+:host(.is-empty) {
+  display: none;
+}
+
+.ig-stories {
+  width: calc(100% - var(--mb-gutter) * 2);
+  max-width: var(--mb-container);
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+/* Tarjeta rosada en dos columnas: historias a la izquierda, seguir a la derecha. */
+.ig-stories__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 1fr);
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--mb-border-pink);
+  border-radius: var(--mb-radius-lg);
+  background: var(--mb-pink-100);
+  box-shadow: var(--mb-shadow-xs);
+}
+
+.ig-stories__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.25rem 0.25rem 0;
+}
+
+.ig-stories__title {
+  margin: 0 0 1rem;
+  font-family: var(--mb-font-display);
+  font-size: clamp(1.05rem, 1.8vw, 1.3rem);
+  font-weight: 700;
+  color: var(--mb-heading);
+}
+
+.ig-stories__rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/*
+ * Una sola fila que se desliza. Los márgenes automáticos centran pocas historias
+ * sin recortar el inicio cuando hay más de las que caben (hasta 15).
+ */
+.ig-stories__list {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.25rem;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > :first-child {
+    margin-left: auto;
+  }
+
+  > :last-child {
+    margin-right: auto;
+  }
+}
+
+.ig-story {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.ig-stories__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mb-border-pink);
+  border-radius: 50%;
+  background: var(--mb-surface);
+  color: var(--mb-primary-hover);
+  box-shadow: var(--mb-shadow-sm);
+  transform: translateY(-50%);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mb-primary-soft);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-primary-hover);
+    outline-offset: 2px;
+  }
+}
+
+.ig-stories__arrow--prev {
+  left: -0.4rem;
+}
+
+.ig-stories__arrow--next {
+  right: -0.4rem;
+}
+
+.ig-story__button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+
+  &:hover .ig-story__ring {
+    transform: scale(1.04);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-primary-hover);
+    outline-offset: 3px;
+  }
+}
+
+/* Borde degradado en los colores de la marca. */
+.ig-story__ring {
+  display: block;
+  width: 88px;
+  height: 88px;
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(45deg, var(--mb-wine), #c51361 50%, var(--mb-primary));
+  transition: transform 0.15s ease;
+}
+
+.ig-story__thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 3px solid var(--mb-pink-100);
+  border-radius: 50%;
+  background: var(--mb-surface-2);
+  color: var(--mb-primary-hover);
+  box-sizing: border-box;
+
+  img,
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  i {
+    font-size: 1.6rem;
+  }
+}
+
+.ig-stories__caption {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+  text-align: center;
+  color: var(--mb-text-secondary);
+}
+
+/* Panel de la derecha: invita a seguir la cuenta y llena el espacio con pocas historias. */
+.ig-stories__follow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1.25rem 1rem;
+  border-radius: var(--mb-radius);
+  background: var(--mb-pink-200);
+  text-align: center;
+}
+
+.ig-stories__logo {
+  margin-bottom: 0.4rem;
+  color: var(--mb-primary-hover);
+}
+
+.ig-stories__follow-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.8vw, 1.25rem);
+  font-weight: 700;
+  color: var(--mb-heading);
+}
+
+.ig-stories__follow-user {
+  margin: 0 0 0.6rem;
+  font-size: 0.9rem;
+  color: var(--mb-text);
+}
+
+.ig-stories__follow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  border-radius: var(--mb-radius-pill);
+  background: var(--mb-primary-hover);
+  color: var(--mb-primary-contrast);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--mb-wine);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-primary-hover);
+    outline-offset: 3px;
+  }
+}
+
+/* Círculos de carga con brillo que recorre. */
+.ig-story--skeleton {
+  .ig-story__ring {
+    background: var(--mb-border-soft);
+  }
+
+  .ig-story__thumb {
+    background: linear-gradient(90deg, var(--mb-surface-2) 25%, var(--mb-primary-soft-hover) 50%, var(--mb-surface-2) 75%);
+    background-size: 200% 100%;
+    animation: ig-shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes ig-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* ===== Visor a pantalla completa ===== */
+.ig-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 10, 12, 0.94);
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+}
+
+.ig-viewer__frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100vw, calc(100dvh * 9 / 16), 460px);
+  height: min(100dvh, 820px);
+  color: var(--mb-white);
+}
+
+.ig-viewer__bars {
+  display: flex;
+  gap: 4px;
+  padding: max(0.6rem, env(safe-area-inset-top)) 0.75rem 0;
+}
+
+.ig-viewer__bar {
+  flex: 1 1 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.ig-viewer__fill {
+  display: block;
+  height: 100%;
+  background: var(--mb-white);
+  transform-origin: left center;
+}
+
+.ig-viewer__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.5rem 0.6rem 0.75rem;
+}
+
+.ig-viewer__user {
+  color: var(--mb-white);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ig-viewer__time {
+  flex: 1 1 auto;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.ig-viewer__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--mb-white);
+  cursor: pointer;
+
+  i {
+    font-size: 1.1rem;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.ig-viewer a:focus-visible,
+.ig-viewer button:focus-visible {
+  outline: 3px solid var(--mb-white);
+  outline-offset: 2px;
+}
+
+.ig-viewer__media {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--mb-radius);
+  background: #000;
+
+  > img,
+  > video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+.ig-viewer__tap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline-offset: -4px;
+  }
+}
+
+.ig-viewer__tap--prev {
+  left: 0;
+  width: 35%;
+}
+
+.ig-viewer__tap--next {
+  right: 0;
+  width: 65%;
+}
+
+.ig-viewer__unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+
+  > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(2px) brightness(0.55);
+  }
+}
+
+/* Encima de las zonas de toque para que el enlace se pueda pulsar. */
+.ig-viewer__unavailable-text {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+
+  p {
+    margin: 0;
+    font-size: 1rem;
+  }
+}
+
+.ig-viewer__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  border-radius: var(--mb-radius-pill);
+  background: var(--mb-white);
+  color: var(--mb-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ig-viewer__foot {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.ig-viewer__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  color: var(--mb-white);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.ig-viewer__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Tableta: las dos columnas se apilan; el panel de seguir queda debajo. */
+@media (max-width: 900px) {
+  .ig-stories__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .ig-stories {
+    width: 100%;
+    padding-top: 1.75rem;
+  }
+
+  .ig-stories__card {
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-radius: var(--mb-radius);
+  }
+
+  .ig-stories__list {
+    gap: 0.7rem;
+  }
+
+  .ig-story__ring {
+    width: 72px;
+    height: 72px;
+  }
+
+  /* En el celular se desliza con el dedo: las flechas sobran. */
+  .ig-stories__arrow {
+    display: none;
+  }
+
+  .ig-stories__follow {
+    padding: 1rem;
+  }
+
+  .ig-viewer__frame {
+    width: 100vw;
+    height: 100dvh;
+  }
+
+  .ig-viewer__media {
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ig-story--skeleton .ig-story__thumb {
+    animation: none;
+  }
+
+  .ig-story__ring {
+    transition: none;
+  }
+}

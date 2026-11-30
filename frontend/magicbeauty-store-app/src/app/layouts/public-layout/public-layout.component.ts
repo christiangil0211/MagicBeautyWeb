@@ -12,6 +12,7 @@ import { PORTAL_MENU_LABEL, PORTAL_TABS, WHOLESALE_PATH } from '../../features/p
 import { CategoryMenuItem } from '../../shared/models/category.model';
 import { SearchBoxComponent } from '../../shared/components/search-box/search-box.component';
 import { WhatsappButtonComponent } from '../../shared/components/whatsapp-button/whatsapp-button.component';
+import { SocialButtonsComponent } from '../../shared/components/social-buttons/social-buttons.component';
 import { AccountAdminLink, AccountPanelComponent } from './account-panel/account-panel.component';
 
 /**
@@ -46,7 +47,8 @@ export const BRANCH_HOVER_DELAY_MS = 150;
     RouterLinkActive,
     AccountPanelComponent,
     SearchBoxComponent,
-    WhatsappButtonComponent
+    WhatsappButtonComponent,
+    SocialButtonsComponent
   ],
   templateUrl: './public-layout.component.html',
   styleUrl: './public-layout.component.scss'
