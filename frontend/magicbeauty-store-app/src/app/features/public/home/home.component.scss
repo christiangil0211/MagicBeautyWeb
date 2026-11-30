@@ -11,6 +11,16 @@
   padding-top: 3.5rem;
 }
 
+/* La promoción va pegada al título del portal: menos aire arriba que las demás secciones. */
+app-instagram-promo.home-section {
+  padding-top: 1.5rem;
+}
+
+/* Marcador de los reels: 1 px para que @defer (on viewport) lo detecte sin dejar hueco. */
+.reels-placeholder {
+  height: 1px;
+}
+
 .section-title {
   margin: 0 0 1.5rem;
   font-family: var(--mb-font-display);

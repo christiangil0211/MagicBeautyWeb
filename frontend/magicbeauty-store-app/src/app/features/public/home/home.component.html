@@ -2,6 +2,15 @@
 
 <!-- El carrusel de campañas y el h1 los pinta el portal (data.portalBanner de la ruta). -->
 
+<!-- Promoción de Instagram: fija, se dibuja en el servidor y no cambia de alto. -->
+<app-instagram-promo class="home-section" />
+
+<!--
+  Historias de las últimas 24 h. En el servidor y mientras carga reserva el alto
+  con círculos de carga; si no hay historias, desaparece sin dejar hueco.
+-->
+<app-instagram-stories />
+
 <!--
   Categorías marcadas como «Destacar en el inicio» en el administrador, en una sola
   fila. La sección nunca colapsa: mientras carga muestra casillas; si el API falla,
@@ -48,6 +57,16 @@
     </div>
   }
 </section>
+
+<!--
+  Reels: ni el componente ni sus miniaturas se cargan hasta que la sección se acerca
+  a la pantalla. Sin reels no aparece nada (el marcador mide 1 px para poder detectarlo).
+-->
+@defer (on viewport) {
+  <app-instagram-reels />
+} @placeholder {
+  <div class="reels-placeholder" aria-hidden="true"></div>
+}
 
 <!-- Se carga al acercarse a la pantalla: el listado no compite con la imagen principal. -->
 @defer (on viewport) {
