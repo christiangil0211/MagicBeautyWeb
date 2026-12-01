@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { INSTAGRAM_PROFILE_URL, INSTAGRAM_USERNAME } from '../../../../core/constants/instagram';
 import { InstagramService } from '../../../../core/services/instagram.service';
 import { InstagramStory } from '../../../../shared/models/instagram.model';
+import { HomePageLoader } from '../home-page-loader';
 import { InstagramThumb, instagramThumb, instagramTimeAgo, trapTabKey } from './instagram-media';
 
 /** Duración de una historia de imagen (o sin medio disponible), como en Instagram. */
@@ -93,6 +94,10 @@ export class InstagramStoriesComponent {
       return;
     }
 
+    // El loader del inicio espera a saber si hay historias (el servicio nunca falla).
+    let feedDone!: () => void;
+    inject(HomePageLoader).track(new Promise<void>(resolve => (feedDone = resolve)));
+
     inject(InstagramService)
       .getFeed()
       .pipe(takeUntilDestroyed())
@@ -100,6 +105,7 @@ export class InstagramStoriesComponent {
         this.stories.set(feed.stories);
         this.state.set(feed.stories.length > 0 ? 'ready' : 'empty');
         afterNextRender(() => this.updateScrollState(), { injector: this.injector });
+        feedDone();
       });
   }
 

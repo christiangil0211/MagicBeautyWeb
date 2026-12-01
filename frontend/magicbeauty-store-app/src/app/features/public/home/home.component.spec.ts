@@ -167,11 +167,8 @@ it('shows the physical store with address, hours, WhatsApp, directions and a laz
   const directions = Array.from(visit.querySelectorAll('a')).find(link => text(link).includes('Cómo llegar'));
   expect(directions?.getAttribute('href')).toBe('https://www.google.com/maps/dir/?api=1&destination=3.4137043,-76.533103');
   expect(directions?.getAttribute('target')).toBe('_blank');
-  const map = visit.querySelector('iframe')!;
-  expect(map.getAttribute('loading')).toBe('lazy');
-  expect(map.getAttribute('src')).toContain('output=embed');
-  expect(map.getAttribute('src')).not.toContain('key=');
-  expect(map.getAttribute('title')).toContain('Mapa');
+  // El mapa (pin propio o embebido de respaldo) se prueba en store-map.component.spec.ts.
+  expect(visit.querySelector('.visit__map app-store-map')).not.toBeNull();
 });
 
 it('invites businesses to the wholesale page and keeps the benefits strip', async () => {
