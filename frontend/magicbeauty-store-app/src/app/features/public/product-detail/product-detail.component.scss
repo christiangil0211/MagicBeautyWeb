@@ -395,12 +395,13 @@
 }
 
 /* ===== Confianza ===== */
+/* Igual que los beneficios del inicio (home.component.scss › .benefits). */
 .trust {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
   margin-top: 3rem;
-  padding: 1.35rem 1.75rem;
+  padding: 2.5rem 2rem;
   border: 1px solid var(--mb-border-soft);
   border-radius: var(--mb-radius);
   background: var(--mb-surface);
@@ -409,15 +410,26 @@
 
 .trust__item {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  font-size: 0.82rem;
-  color: var(--mb-text-secondary);
+  gap: 0.35rem;
+  text-align: center;
 
   i {
-    font-size: 1.05rem;
+    margin-bottom: 0.3rem;
+    font-size: 1.6rem;
     color: var(--mb-primary);
+  }
+
+  strong {
+    font-size: 0.92rem;
+    color: var(--mb-heading);
+  }
+
+  span {
+    max-width: 220px;
+    font-size: 0.8rem;
+    color: var(--mb-text-secondary);
   }
 }
 
@@ -504,8 +516,11 @@
 }
 
 @media (max-width: 640px) {
+  /* Como en el inicio: dos por fila en el celular. */
   .trust {
-    padding: 1.1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 0.75rem;
+    padding: 1.5rem 1rem;
   }
 
   .description {
