@@ -1,10 +1,9 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
+import { Component, PLATFORM_ID, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
-import { timeout } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import {
   STORE_ADDRESS,
@@ -17,7 +16,11 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { CategoryService } from '../../../core/services/category.service';
 import { CategoryTile } from '../../../shared/models/category.model';
+import { LoaderComponent } from '../../../shared/components/loader/loader.component';
+import { HomeBannerStore } from '../portal/home-banner-store';
 import { WHOLESALE_PATH } from '../portal/portal-navigation';
+import { HomePageLoader } from './home-page-loader';
+import { StoreMapComponent } from './store-map.component';
 import { HomeBrandLogosComponent } from './home-brand-logos.component';
 import { HomeFallbackComponent } from './home-fallback.component';
 import { HomeFavoritesComponent } from './home-favorites.component';
@@ -32,6 +35,11 @@ const HOME_CATEGORIES_MAX = 8;
 
 /** Casillas de carga de la sección de categorías (reservan su alto). */
 const CATEGORY_SKELETONS = Array.from({ length: 6 }, (_, index) => index);
+
+/** Espera a que el carrusel pinte los banners recién llegados (dos cuadros de animación). */
+function nextFrame(): Promise<void> {
+  return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
 
 /** 20:00 → "8:00 p. m.", como se lee en Colombia. */
 function formatHour(time: string): string {
@@ -60,7 +68,9 @@ function formatHour(time: string): string {
     HomeCategoryCarouselsComponent,
     InstagramPromoComponent,
     InstagramStoriesComponent,
-    InstagramReelsComponent
+    InstagramReelsComponent,
+    LoaderComponent,
+    StoreMapComponent
   ],
   providers: [MessageService],
   templateUrl: './home.component.html',
@@ -92,17 +102,17 @@ export class HomeComponent {
     ? `https://www.google.com/maps/dir/?api=1&destination=${STORE_GEO.latitude},${STORE_GEO.longitude}`
     : STORE_CONTACT.mapsUrl;
 
-  /** Mapa embebido sin API key (no tiene costo); el iframe carga diferido. */
-  readonly mapEmbedUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(
-    STORE_GEO
-      ? `https://maps.google.com/maps?q=${STORE_GEO.latitude},${STORE_GEO.longitude}&z=17&hl=es&output=embed`
-      : `https://maps.google.com/maps?q=${encodeURIComponent(this.address)}&z=17&hl=es&output=embed`
-  );
+  /** Loader de página completa: solo en la primera visita al inicio (ver HomePageLoader). */
+  private readonly pageLoader = inject(HomePageLoader);
+  readonly showPageLoader = this.pageLoader.visible;
 
   constructor() {
     if (!isPlatformBrowser(inject(PLATFORM_ID))) {
       return;
     }
+
+    let categoriesDone!: () => void;
+    this.pageLoader.track(new Promise<void>(resolve => (categoriesDone = resolve)));
 
     inject(CategoryService)
       .getHomeTiles()
@@ -111,9 +121,23 @@ export class HomeComponent {
         next: tiles => {
           this.tiles.set(tiles);
           this.categoryState.set(tiles.length > 0 ? 'ready' : 'fallback');
+          categoriesDone();
         },
-        error: () => this.categoryState.set('fallback')
+        error: () => {
+          this.categoryState.set('fallback');
+          categoriesDone();
+        }
       });
+
+    // Banners: los datos (la misma petición que usa el carrusel) y la imagen que se ve.
+    this.pageLoader.track(
+      firstValueFrom(inject(HomeBannerStore).slides())
+        .then(() => nextFrame())
+        .then(() => this.pageLoader.bannerImageLoaded())
+    );
+
+    // Tras el primer render las secciones hijas (historias) ya registraron lo suyo.
+    afterNextRender(() => this.pageLoader.start());
   }
 
   categoryPath(slug: string): string {

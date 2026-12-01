@@ -11,6 +11,36 @@
   padding-top: 3.5rem;
 }
 
+/*
+ * Loader de página completa (primera visita al inicio). Opaco: tapa el carrusel y
+ * el encabezado mientras carga lo visible. Respaldo: si el JavaScript no corre,
+ * se oculta solo a los 6 s (Angular lo quita antes, a los 4 s como máximo).
+ */
+.home-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: var(--mb-bg-store);
+  cursor: wait;
+  animation: home-loader-failsafe 0.3s ease 6s forwards;
+  transition: opacity 0.3s ease;
+}
+
+/* Al terminar se desvanece (animate.leave). */
+.home-loader--leaving {
+  opacity: 0;
+}
+
+@keyframes home-loader-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
 /* La promoción va pegada al título del portal: menos aire arriba que las demás secciones. */
 app-instagram-promo.home-section {
   padding-top: 1.5rem;
@@ -267,7 +297,7 @@ app-instagram-promo.home-section {
   border-radius: var(--mb-radius);
   background: var(--mb-surface-2);
 
-  iframe,
+  app-store-map,
   .visit__map-placeholder {
     display: block;
     width: 100%;
@@ -391,7 +421,7 @@ app-instagram-promo.home-section {
   }
 
   .visit__map,
-  .visit__map iframe,
+  .visit__map app-store-map,
   .visit__map .visit__map-placeholder {
     min-height: 260px;
   }

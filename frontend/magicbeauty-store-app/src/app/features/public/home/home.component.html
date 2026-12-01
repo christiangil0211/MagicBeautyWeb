@@ -1,5 +1,16 @@
 <p-toast position="top-right" />
 
+<!--
+  Loader de página completa, solo en la primera visita al inicio: espera banners,
+  categorías e historias (máximo 4 s). Viene en el HTML del servidor; si el
+  JavaScript no corriera, el CSS lo oculta solo.
+-->
+@if (showPageLoader()) {
+  <div class="home-loader" animate.leave="home-loader--leaving">
+    <app-loader message="Cargando la tienda…" />
+  </div>
+}
+
 <!-- El carrusel de campañas y el h1 los pinta el portal (data.portalBanner de la ruta). -->
 
 <!-- Promoción de Instagram: fija, se dibuja en el servidor y no cambia de alto. -->
@@ -123,13 +134,8 @@
       competía con la imagen principal en celular. El marcador ocupa el mismo alto.
     -->
     @defer (on viewport) {
-      <iframe
-        [src]="mapEmbedUrl"
-        title="Mapa de Magic Beauty Cosmetics en Calle 13 # 44A - 26, Cali"
-        width="640"
-        height="420"
-        loading="lazy"
-        referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <!-- Con clave de Google Maps: el logo de la tienda como pin. Sin clave: el mapa embebido. -->
+      <app-store-map [address]="address" [directionsUrl]="directionsUrl" />
     } @placeholder {
       <div class="visit__map-placeholder" aria-hidden="true"><i class="pi pi-map-marker"></i></div>
     }
