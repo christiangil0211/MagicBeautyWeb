@@ -31,6 +31,14 @@ public sealed class AlegraIntegrationTests : IDisposable
     private readonly MagicBeautyDbContext db;
     private readonly AlegraDbContext linksDb;
     private Mock<IProductService> products = null!;
+    private Mock<IAlegraClient> AlegraMock = null!;
+    private readonly AlegraImageMemory imageMemory = new();
+    private readonly FakeDownloader fakeDownloader = new();
+    private IAlegraImageDownloader Downloader => fakeDownloader;
+    /// <summary>Fotos que devuelve el detalle de Alegra, por id de item.</summary>
+    private readonly Dictionary<string, Func<List<AlegraItemImage>>> DetailImages = [];
+    private readonly List<string> SavedBlobs = [];
+    private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0];
 
     public AlegraIntegrationTests()
     {
@@ -227,6 +235,154 @@ public sealed class AlegraIntegrationTests : IDisposable
         Assert.Equal("Segunda", (await LoadAsync("ACO011")).Description);
     }
 
+    // ----- Fotos de Alegra -----
+
+    [Fact]
+    public async Task ImportsTheFavoritePhotoOfAnUnchangedProductWithoutMainImage()
+    {
+        DetailImages["501"] = () => [Photo("https://alegra.test/a.png"), Photo("https://alegra.test/fav.png", favorite: true)];
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        // Aunque los datos no cambien, la foto se trae igual.
+        Assert.Equal((1, 1, 0), (result.Unchanged, result.ImagesImported, result.Failed));
+        Assert.Equal(new[] { "https://alegra.test/fav.png" }, fakeDownloader.Requested);
+        var image = Assert.Single(await ImagesAsync("ACO011"));
+        Assert.True(image.IsMain && image.IsActive);
+        Assert.Null(image.ProductVariantId);
+        Assert.StartsWith("products/aco011/", Assert.Single(SavedBlobs));
+        Assert.Equal("https://blob.test/product-images/" + SavedBlobs[0], image.Url);
+    }
+
+    [Fact]
+    public async Task CreatedProductsGetThePhotoThatCameInTheListing()
+    {
+        var item = Item("700", "KIT058", "Kit labios", 42000m, 5);
+        item.Images = [Photo("https://alegra.test/kit058.png")];
+
+        var result = await SyncWithImagesAsync(item);
+
+        Assert.Equal((1, 1), (result.Created, result.ImagesImported));
+        Assert.Single(await ImagesAsync("KIT058"), image => image.IsMain && image.ProductVariantId is null);
+        AlegraMock.Verify(client => client.GetItemWithImagesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task KeepsTheMainImageTheStoreAlreadyHas()
+    {
+        db.ProductImages.Add(new ProductImage { ProductId = 1, Url = "https://blob.test/propia.png", IsMain = true, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        DetailImages["501"] = () => [Photo("https://alegra.test/a.png")];
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Equal(0, result.ImagesImported);
+        Assert.Empty(fakeDownloader.Requested);
+        AlegraMock.Verify(client => client.GetItemWithImagesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal("https://blob.test/propia.png", Assert.Single(await ImagesAsync("ACO011")).Url);
+    }
+
+    [Fact]
+    public async Task AnExpiredListingUrlIsRetriedWithAFreshOneFromTheDetail()
+    {
+        var item = Item("501", "ACO011", "Labial rojo", 20000m, 10);
+        item.Images = [Photo("https://alegra.test/vencida.png")];
+        DetailImages["501"] = () => [Photo("https://alegra.test/nueva.png")];
+        fakeDownloader.Respond = url => url.Contains("vencida")
+            ? throw new AlegraImageDownloadException("Alegra no entregó la foto (HTTP 403).") { Expired = true }
+            : PngBytes;
+
+        var result = await SyncWithImagesAsync(item);
+
+        Assert.Equal(1, result.ImagesImported);
+        Assert.Equal(new[] { "https://alegra.test/vencida.png", "https://alegra.test/nueva.png" }, fakeDownloader.Requested);
+    }
+
+    [Fact]
+    public async Task WarnsWhenAlegraHasNoPhotoAndDoesNotAskAgainRightAway()
+    {
+        var first = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+        var second = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Contains(first.Issues, issue => issue.Reference == "ACO011" && issue.Message.Contains("no tiene foto"));
+        Assert.DoesNotContain(second.Issues, issue => issue.Reference == "ACO011");
+        // Cada corrida crea su propio cliente simulado: este es el de la segunda.
+        AlegraMock.Verify(client => client.GetItemWithImagesAsync("501", It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Empty(await ImagesAsync("ACO011"));
+    }
+
+    [Fact]
+    public async Task APhotoProblemIsAWarningAndNotAProductError()
+    {
+        DetailImages["501"] = () => [Photo("https://alegra.test/no-es-imagen.txt")];
+        fakeDownloader.Respond = _ => Encoding.UTF8.GetBytes("esto no es una imagen");
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial mate", 20000m, 10));
+
+        Assert.Equal((0, 1, 0), (result.Failed, result.Updated, result.ImagesImported));
+        Assert.Contains(result.Issues, issue => issue.Kind == AlegraSyncIssue.Warning && issue.Message.StartsWith("No se pudo traer la foto"));
+        Assert.Equal("Labial mate", (await LoadAsync("ACO011")).Name);
+        Assert.Empty(await ImagesAsync("ACO011"));
+        Assert.Empty(SavedBlobs);
+    }
+
+    [Fact]
+    public async Task StopsAtTheImageQuotaAndReportsWhatIsPending()
+    {
+        DetailImages["701"] = () => [Photo("https://alegra.test/1.png")];
+        DetailImages["702"] = () => [Photo("https://alegra.test/2.png")];
+
+        var result = await SyncAsync(new AlegraOptions { MaxImagesPerRun = 1 },
+            Item("701", "KIT001", "Uno", 1000m, 1),
+            Item("702", "KIT002", "Dos", 1000m, 1));
+
+        Assert.Equal((2, 1), (result.Created, result.ImagesImported));
+        Assert.Contains(result.Issues, issue => issue.Message.StartsWith("1 producto sin imagen quedó pendiente"));
+    }
+
+    [Fact]
+    public void ReadsAlegraPhotos()
+    {
+        const string json = """
+            [
+              { "id": 1, "images": [ { "id": 9, "url": "https://a/1.png", "favorite": "yes" }, { "url": "https://a/2.png" } ] },
+              { "id": 2, "images": { "url": "https://a/3.png", "favorite": true } },
+              { "id": 3 }
+            ]
+            """;
+
+        var items = JsonSerializer.Deserialize<List<AlegraItem>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+        Assert.Equal(("https://a/1.png", true, false), (items[0].Images![0].Url, items[0].Images![0].Favorite, items[0].Images![1].Favorite));
+        Assert.True(Assert.Single(items[1].Images!).Favorite);
+        Assert.Null(items[2].Images);
+    }
+
+    [Fact]
+    public async Task DownloaderSendsNoCredentialsAndLimitsTheSize()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[100]) });
+        var downloader = new AlegraImageDownloader(new HttpClient(handler));
+
+        await using var content = await downloader.DownloadAsync("https://fotos.test/a.png", 100, default);
+        var tooBig = await Assert.ThrowsAsync<AlegraImageDownloadException>(() => downloader.DownloadAsync("https://fotos.test/a.png", 99, default));
+
+        Assert.Equal(100, content.Length);
+        Assert.Contains("pesa más", tooBig.Message);
+        Assert.All(handler.Requests, request => Assert.Null(request.Headers.Authorization));
+    }
+
+    [Fact]
+    public async Task DownloaderMarksForbiddenUrlsAsExpired()
+    {
+        var downloader = new AlegraImageDownloader(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden))));
+
+        var exception = await Assert.ThrowsAsync<AlegraImageDownloadException>(() => downloader.DownloadAsync("https://fotos.test/a.png", 100, default));
+
+        Assert.True(exception.Expired);
+    }
+
     // ----- Concurrencia y cliente HTTP -----
 
     [Fact]
@@ -301,7 +457,29 @@ public sealed class AlegraIntegrationTests : IDisposable
         Inventory = new AlegraItemInventory { AvailableQuantity = quantity }
     };
 
-    private Task<AlegraProductSyncResult> SyncAsync(params AlegraItem[] items) => SyncAsync(new AlegraOptions(), items);
+    // Las pruebas de datos no miran fotos; las de fotos las activan de forma explicita.
+    private Task<AlegraProductSyncResult> SyncAsync(params AlegraItem[] items) => SyncAsync(new AlegraOptions { ImportImages = false }, items);
+
+    private Task<AlegraProductSyncResult> SyncWithImagesAsync(params AlegraItem[] items) => SyncAsync(new AlegraOptions(), items);
+
+    private static AlegraItemImage Photo(string url, bool favorite = false) => new() { Url = url, Favorite = favorite };
+
+    private Task<List<ProductImage>> ImagesAsync(string reference) =>
+        db.ProductImages.AsNoTracking().Where(image => image.Product!.Reference == reference).ToListAsync();
+
+    /// <summary>Descarga simulada: PNG valido salvo que la prueba diga otra cosa.</summary>
+    private sealed class FakeDownloader : IAlegraImageDownloader
+    {
+        public List<string> Requested { get; } = [];
+
+        public Func<string, byte[]> Respond { get; set; } = _ => PngBytes;
+
+        public Task<MemoryStream> DownloadAsync(string url, long maxBytes, CancellationToken cancellationToken)
+        {
+            Requested.Add(url);
+            return Task.FromResult(new MemoryStream(Respond(url)));
+        }
+    }
 
     private async Task<AlegraProductSyncResult> SyncAsync(AlegraOptions options, params AlegraItem[] items)
     {
@@ -316,9 +494,22 @@ public sealed class AlegraIntegrationTests : IDisposable
     {
         var alegra = new Mock<IAlegraClient>();
         alegra.Setup(client => client.GetItemsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(items);
+        alegra.Setup(client => client.GetItemWithImagesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string id, CancellationToken _) => Task.FromResult<AlegraItem?>(DetailImages.TryGetValue(id, out var images)
+                ? new AlegraItem { Id = id, Images = images() }
+                : new AlegraItem { Id = id, Images = [] }));
+        AlegraMock = alegra;
+
+        var storage = new Mock<IFileStorage>();
+        storage.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string path, Stream _, string _, CancellationToken _) =>
+            {
+                SavedBlobs.Add(path);
+                return Task.FromResult("https://blob.test/product-images/" + path);
+            });
 
         // El servicio real, observado para saber cuantas veces se carga el detalle.
-        var real = new ProductService(new ProductRepository(db), new BrandRepository(db), new CategoryRepository(db), new PriceTypeRepository(db), Mock.Of<IFileStorage>());
+        var real = new ProductService(new ProductRepository(db), new BrandRepository(db), new CategoryRepository(db), new PriceTypeRepository(db), storage.Object);
         products = new Mock<IProductService>();
         products.Setup(s => s.GetAllAsync(It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<bool?>(), It.IsAny<bool?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns((int? b, int? c, bool? a, bool? h, string? s, CancellationToken t) => real.GetAllAsync(b, c, a, h, s, t));
@@ -332,6 +523,8 @@ public sealed class AlegraIntegrationTests : IDisposable
             .Returns((int id, AdjustInventoryRequest r, CancellationToken t) => real.AdjustInventoryAsync(id, r, t));
         products.Setup(s => s.CreateAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
             .Returns((CreateProductRequest r, CancellationToken t) => real.CreateAsync(r, t));
+        products.Setup(s => s.UploadImageAsync(It.IsAny<int>(), It.IsAny<ProductImageUpload>(), It.IsAny<CancellationToken>()))
+            .Returns((int id, ProductImageUpload u, CancellationToken t) => real.UploadImageAsync(id, u, t));
 
         return new AlegraProductSyncService(
             alegra.Object,
@@ -339,6 +532,8 @@ public sealed class AlegraIntegrationTests : IDisposable
             new PriceTypeService(new PriceTypeRepository(db)),
             linksDb,
             syncLock,
+            Downloader,
+            imageMemory,
             Options.Create(options),
             NullLogger<AlegraProductSyncService>.Instance);
     }
