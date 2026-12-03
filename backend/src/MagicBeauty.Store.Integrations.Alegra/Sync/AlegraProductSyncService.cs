@@ -37,21 +37,40 @@ public sealed class AlegraSyncLock
 }
 
 /// <summary>
-/// Items que Alegra confirmo sin foto hace poco (en esta instancia): no se vuelven a
-/// consultar en cada corrida, asi el cupo de fotos avanza hacia los demas productos.
+/// Lo que paso hace poco con las fotos de cada item (en esta instancia), para que el cupo
+/// de fotos avance hacia los demas productos en la siguiente corrida:
+/// <list type="bullet">
+/// <item>Confirmado sin foto en Alegra: no se vuelve a consultar durante un rato.</item>
+/// <item>Fallo al traer la foto: se reintenta, pero despues de los que no se han intentado.</item>
+/// </list>
 /// </summary>
 public sealed class AlegraImageMemory
 {
     internal static readonly TimeSpan WithoutImageFor = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan FailedFor = TimeSpan.FromHours(1);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> withoutImage = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> failed = new(StringComparer.Ordinal);
 
     internal bool RecentlyWithoutImage(string alegraId) =>
         withoutImage.TryGetValue(alegraId, out var checkedAt) && DateTime.UtcNow - checkedAt < WithoutImageFor;
 
-    internal void RememberWithoutImage(string alegraId) => withoutImage[alegraId] = DateTime.UtcNow;
+    internal bool RecentlyFailed(string alegraId) =>
+        failed.TryGetValue(alegraId, out var failedAt) && DateTime.UtcNow - failedAt < FailedFor;
 
-    internal void Forget(string alegraId) => withoutImage.TryRemove(alegraId, out _);
+    internal void RememberWithoutImage(string alegraId)
+    {
+        failed.TryRemove(alegraId, out _);
+        withoutImage[alegraId] = DateTime.UtcNow;
+    }
+
+    internal void RememberFailure(string alegraId) => failed[alegraId] = DateTime.UtcNow;
+
+    internal void Forget(string alegraId)
+    {
+        withoutImage.TryRemove(alegraId, out _);
+        failed.TryRemove(alegraId, out _);
+    }
 }
 
 /// <summary>
@@ -113,6 +132,9 @@ public sealed partial class AlegraProductSyncService(
         var links = await LoadLinksAsync(catalog, cancellationToken);
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
         var imageBudget = new ImageBudget(settings.ImportImages ? Math.Max(0, settings.MaxImagesPerRun) : 0, settings.ImportImages);
+        // Las fotos se traen al final y por prioridad, no en el orden del listado de Alegra:
+        // asi el cupo no se gasta siempre en los mismos productos del principio.
+        var pendingImages = new List<ImageCandidate>();
 
         try
         {
@@ -144,7 +166,7 @@ public sealed partial class AlegraProductSyncService(
                         // Ya asociado: el id manda, aunque la referencia haya cambiado en Alegra.
                         var linkedProduct = catalog.ById[link.ProductId];
                         await UpdateAndCountAsync(linkedProduct, item, link, priceType, settings, result, cancellationToken);
-                        await ImportImageAsync(linkedProduct, alegraId, item, imageBudget, result, cancellationToken);
+                        QueueImage(pendingImages, imageBudget, linkedProduct, alegraId, item);
                         continue;
                     }
 
@@ -173,7 +195,7 @@ public sealed partial class AlegraProductSyncService(
                         var newLink = links.Add(existing.Id, alegraId);
                         result.Linked++;
                         await UpdateAndCountAsync(existing, item, newLink, priceType, settings, result, cancellationToken);
-                        await ImportImageAsync(existing, alegraId, item, imageBudget, result, cancellationToken);
+                        QueueImage(pendingImages, imageBudget, existing, alegraId, item);
                         continue;
                     }
 
@@ -188,7 +210,7 @@ public sealed partial class AlegraProductSyncService(
                     var createdLink = links.Add(created.Id, alegraId);
                     createdLink.DescriptionHash = DescriptionHash(item);
                     result.Created++;
-                    await ImportImageAsync(createdProduct, alegraId, item, imageBudget, result, cancellationToken);
+                    QueueImage(pendingImages, imageBudget, createdProduct, alegraId, item);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -213,6 +235,8 @@ public sealed partial class AlegraProductSyncService(
             // quedan asociados y la siguiente corrida no los duplica.
             await linksDb.SaveChangesAsync(CancellationToken.None);
         }
+
+        await ImportImagesAsync(pendingImages, imageBudget, result, settings, cancellationToken);
 
         if (imageBudget.Postponed > 0)
         {
@@ -378,8 +402,65 @@ public sealed partial class AlegraProductSyncService(
     }
 
     /// <summary>
-    /// Si el producto no tiene imagen principal (activa y de producto, la misma regla del
-    /// catalogo), le trae la foto de Alegra: la favorita o, si no hay, la primera. Un
+    /// Anota el producto para buscarle foto al final de la corrida si no tiene imagen
+    /// principal (activa y de producto, la misma regla del catalogo).
+    /// </summary>
+    private void QueueImage(
+        List<ImageCandidate> pending,
+        ImageBudget budget,
+        ProductListItemDto product,
+        string alegraId,
+        AlegraItem item)
+    {
+        if (budget.Enabled && string.IsNullOrEmpty(product.MainImageUrl) && !imageMemory.RecentlyWithoutImage(alegraId))
+        {
+            pending.Add(new ImageCandidate(product, alegraId, item));
+        }
+    }
+
+    /// <summary>
+    /// Trae las fotos pendientes dentro del cupo y del tiempo de la corrida. Primero los
+    /// productos que no fallaron hace poco y, entre ellos, los mas recientes de la tienda
+    /// (los que se acaban de crear desde Alegra son los que mas seguro no tienen foto).
+    /// </summary>
+    private async Task ImportImagesAsync(
+        List<ImageCandidate> pending,
+        ImageBudget budget,
+        AlegraProductSyncResult result,
+        AlegraOptions settings,
+        CancellationToken cancellationToken)
+    {
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        var deadline = result.StartedAt + TimeSpan.FromSeconds(Math.Max(0, settings.ImageTimeLimitSeconds));
+        var ordered = pending
+            .OrderBy(candidate => imageMemory.RecentlyFailed(candidate.AlegraId))
+            .ThenByDescending(candidate => candidate.Product.Id)
+            .ToList();
+
+        foreach (var candidate in ordered)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                budget.Stop();
+            }
+
+            if (!budget.TryTake())
+            {
+                continue;
+            }
+
+            await ImportImageAsync(candidate.Product, candidate.AlegraId, candidate.Item, budget, result, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Le trae al producto la foto de Alegra: la favorita o, si no hay, la primera. Un
     /// problema con la foto queda como aviso y no afecta al resto del producto.
     /// </summary>
     private async Task ImportImageAsync(
@@ -390,27 +471,12 @@ public sealed partial class AlegraProductSyncService(
         AlegraProductSyncResult result,
         CancellationToken cancellationToken)
     {
-        if (!budget.Enabled || !string.IsNullOrEmpty(product.MainImageUrl) || imageMemory.RecentlyWithoutImage(alegraId))
-        {
-            return;
-        }
-
-        // El listado ya dijo que no hay fotos: nada que consultar.
-        if (item.Images is { Count: 0 })
-        {
-            imageMemory.RememberWithoutImage(alegraId);
-            return;
-        }
-
-        if (!budget.TryTake())
-        {
-            return;
-        }
-
         try
         {
-            var fromListing = item.Images is not null;
-            var images = item.Images ?? await DetailImagesAsync(alegraId, cancellationToken);
+            // Solo se confia en las fotos del listado si trae alguna: una lista vacia del
+            // listado no prueba que el item no tenga fotos, eso lo dice el detalle.
+            var fromListing = item.Images is { Count: > 0 };
+            var images = fromListing ? item.Images! : await DetailImagesAsync(alegraId, cancellationToken);
             var attempt = await TryUploadAsync(product, images, cancellationToken);
 
             // Las URLs del listado pueden estar vencidas: el detalle trae unas recien firmadas.
@@ -448,6 +514,11 @@ public sealed partial class AlegraProductSyncService(
             {
                 // Alegra pidio frenar: el resto de fotos queda para la proxima corrida.
                 budget.Stop();
+            }
+            else
+            {
+                // La siguiente corrida empieza por otros productos y deja este para el final.
+                imageMemory.RememberFailure(alegraId);
             }
 
             result.Issues.Add(new AlegraSyncIssue
@@ -504,6 +575,9 @@ public sealed partial class AlegraProductSyncService(
 
         return (null, lastError);
     }
+
+    /// <summary>Producto sin imagen principal al que se le buscara foto al final de la corrida.</summary>
+    private sealed record ImageCandidate(ProductListItemDto Product, string AlegraId, AlegraItem Item);
 
     /// <summary>Cupo de productos a los que se les busca foto en una corrida.</summary>
     private sealed class ImageBudget(int limit, bool enabled)
