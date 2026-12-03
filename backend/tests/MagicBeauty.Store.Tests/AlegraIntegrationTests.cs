@@ -342,6 +342,71 @@ public sealed class AlegraIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task TheQuotaGoesFirstToTheNewestProductsAndNotToTheStartOfTheListing()
+    {
+        // Antes la foto se buscaba en el orden del listado de Alegra: con mas productos sin
+        // imagen que cupo, los items nuevos (los KIT del final) nunca llegaban a su turno.
+        DetailImages["701"] = () => [Photo("https://alegra.test/viejo.png")];
+        DetailImages["702"] = () => [Photo("https://alegra.test/nuevo.png")];
+        await SyncAsync(Item("701", "KIT001", "Viejo", 1000m, 1));
+        await SyncAsync(Item("702", "KIT058", "Nuevo", 1000m, 1));
+
+        var result = await SyncAsync(new AlegraOptions { MaxImagesPerRun = 1 },
+            Item("701", "KIT001", "Viejo", 1000m, 1),
+            Item("702", "KIT058", "Nuevo", 1000m, 1));
+
+        Assert.Equal(1, result.ImagesImported);
+        Assert.Single(await ImagesAsync("KIT058"));
+        Assert.Empty(await ImagesAsync("KIT001"));
+    }
+
+    [Fact]
+    public async Task APhotoThatFailedGoesLastSoTheNextRunMovesOn()
+    {
+        DetailImages["701"] = () => [Photo("https://alegra.test/bien.png")];
+        DetailImages["702"] = () => [Photo("https://alegra.test/rota.png")];
+        fakeDownloader.Respond = url => url.Contains("rota")
+            ? throw new AlegraImageDownloadException("No se pudo descargar la foto de Alegra.")
+            : PngBytes;
+        await SyncAsync(Item("701", "KIT001", "Viejo", 1000m, 1));
+        await SyncAsync(Item("702", "KIT058", "Nuevo", 1000m, 1));
+        var settings = new AlegraOptions { MaxImagesPerRun = 1 };
+        AlegraItem[] items = [Item("701", "KIT001", "Viejo", 1000m, 1), Item("702", "KIT058", "Nuevo", 1000m, 1)];
+
+        var first = await SyncAsync(settings, items);
+        var second = await SyncAsync(settings, items);
+
+        Assert.Equal((0, 1), (first.ImagesImported, second.ImagesImported));
+        Assert.Single(await ImagesAsync("KIT001"));
+        Assert.Equal(new[] { "https://alegra.test/rota.png", "https://alegra.test/bien.png" }, fakeDownloader.Requested);
+    }
+
+    [Fact]
+    public async Task AnEmptyPhotoListInTheListingIsCheckedAgainstTheDetail()
+    {
+        var item = Item("501", "ACO011", "Labial rojo", 20000m, 10);
+        item.Images = [];
+        DetailImages["501"] = () => [Photo("https://alegra.test/detalle.png")];
+
+        var result = await SyncWithImagesAsync(item);
+
+        Assert.Equal(1, result.ImagesImported);
+        Assert.Single(await ImagesAsync("ACO011"));
+    }
+
+    [Fact]
+    public async Task StopsStartingPhotosWhenTheRunIsOutOfTime()
+    {
+        DetailImages["501"] = () => [Photo("https://alegra.test/a.png")];
+
+        var result = await SyncAsync(new AlegraOptions { ImageTimeLimitSeconds = 0 }, Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Equal(0, result.ImagesImported);
+        Assert.Empty(fakeDownloader.Requested);
+        Assert.Contains(result.Issues, issue => issue.Message.StartsWith("1 producto sin imagen quedó pendiente"));
+    }
+
+    [Fact]
     public void ReadsAlegraPhotos()
     {
         const string json = """

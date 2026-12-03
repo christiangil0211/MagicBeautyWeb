@@ -43,6 +43,12 @@ public sealed class AlegraOptions
     /// </summary>
     public int MaxImagesPerRun { get; set; } = 40;
 
+    /// <summary>
+    /// Segundos desde el inicio de la corrida despues de los cuales no se empiezan mas fotos
+    /// (lo que falte sigue en la proxima). Deja margen antes del corte de 230 s de App Service.
+    /// </summary>
+    public int ImageTimeLimitSeconds { get; set; } = 150;
+
     /// <summary>Tiempo maximo para descargar una foto.</summary>
     public int ImageTimeoutSeconds { get; set; } = 30;
 
