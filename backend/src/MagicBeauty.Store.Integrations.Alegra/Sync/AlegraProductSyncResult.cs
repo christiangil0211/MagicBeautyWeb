@@ -24,6 +24,9 @@ public sealed class AlegraProductSyncResult
 
     public int Failed { get; set; }
 
+    /// <summary>Productos sin imagen principal que recibieron la foto de Alegra.</summary>
+    public int ImagesImported { get; set; }
+
     public DateTime StartedAt { get; set; }
 
     public DateTime FinishedAt { get; set; }

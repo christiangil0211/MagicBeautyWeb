@@ -34,6 +34,18 @@ public sealed class AlegraOptions
 
     public int TimeoutSeconds { get; set; } = 30;
 
+    /// <summary>Trae la foto principal de Alegra a los productos que no tienen imagen principal.</summary>
+    public bool ImportImages { get; set; } = true;
+
+    /// <summary>
+    /// Productos a los que se les busca foto por corrida. Acota la duracion de la peticion
+    /// (App Service corta a los 230 s) y las consultas a Alegra; el resto sigue en la proxima.
+    /// </summary>
+    public int MaxImagesPerRun { get; set; } = 40;
+
+    /// <summary>Tiempo maximo para descargar una foto.</summary>
+    public int ImageTimeoutSeconds { get; set; } = 30;
+
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(Token) && !string.IsNullOrWhiteSpace(BaseUrl);
 }

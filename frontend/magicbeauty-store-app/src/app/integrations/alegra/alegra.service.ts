@@ -28,6 +28,8 @@ export interface AlegraSyncResult {
   linked: number;
   skipped: number;
   failed: number;
+  /** Productos sin imagen principal que recibieron la foto de Alegra. */
+  imagesImported?: number;
   startedAt: string;
   finishedAt: string;
   issues: AlegraSyncIssue[];
