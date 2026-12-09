@@ -37,6 +37,9 @@ namespace MagicBeauty.Store.Integrations.Alegra.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateTime?>("ImageCheckedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("LastSyncedAt")
                         .HasColumnType("datetime2");
 

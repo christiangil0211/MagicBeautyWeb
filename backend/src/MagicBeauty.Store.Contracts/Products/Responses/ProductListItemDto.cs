@@ -23,7 +23,18 @@ public sealed class ProductListItemDto
     /// <summary>Importe del tipo de precio predeterminado. Null si todavia no se cargo.</summary>
     public decimal? DefaultPrice { get; set; }
 
+    /// <summary>Importes activos por id de tipo de precio.</summary>
+    public Dictionary<int, decimal> Prices { get; set; } = [];
+
     public string? MainImageUrl { get; set; }
+
+    public int? MainImageId { get; set; }
+
+    /// <summary>Origen de la imagen principal: "MANUAL" o el de una integracion.</summary>
+    public string? MainImageSource { get; set; }
+
+    /// <summary>Identificador de la imagen principal en su origen externo.</summary>
+    public string? MainImageSourceReference { get; set; }
 
     /// <summary>Nombres de las categorias asociadas, para la columna del listado.</summary>
     public List<string> Categories { get; set; } = [];

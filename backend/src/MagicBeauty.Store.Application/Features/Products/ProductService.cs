@@ -527,6 +527,8 @@ public sealed partial class ProductService(
             request.DisplayOrder,
             request.IsMain,
             request.IsActive,
+            source: null,
+            sourceReference: null,
             cancellationToken);
     }
 
@@ -579,6 +581,8 @@ public sealed partial class ProductService(
                 upload.DisplayOrder,
                 upload.IsMain,
                 isActive: true,
+                upload.Source,
+                upload.SourceReference,
                 cancellationToken);
         }
         catch
@@ -597,6 +601,8 @@ public sealed partial class ProductService(
         int displayOrder,
         bool isMain,
         bool isActive,
+        string? source,
+        string? sourceReference,
         CancellationToken cancellationToken)
     {
         await EnsureVariantBelongsToProductAsync(productVariantId, productId, cancellationToken);
@@ -617,6 +623,8 @@ public sealed partial class ProductService(
             DisplayOrder = displayOrder,
             IsMain = isMain,
             IsActive = isActive,
+            Source = string.IsNullOrWhiteSpace(source) ? ProductImageSources.Manual : source.Trim(),
+            SourceReference = string.IsNullOrWhiteSpace(sourceReference) ? null : sourceReference.Trim(),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -988,6 +996,8 @@ public sealed partial class ProductService(
     {
         var defaultPrice = product.Prices
             .FirstOrDefault(price => price.IsActive && price.PriceType is not null && price.PriceType.IsDefault);
+        var mainImage = product.Images
+            .FirstOrDefault(image => image.IsActive && image.IsMain && image.ProductVariantId is null);
 
         return new ProductListItemDto
         {
@@ -1000,10 +1010,14 @@ public sealed partial class ProductService(
             IsActive = product.IsActive,
             TotalQuantity = product.Variants.Where(variant => variant.IsActive).Sum(variant => variant.Quantity),
             DefaultPrice = defaultPrice?.Amount,
-            MainImageUrl = product.Images
-                .Where(image => image.IsActive && image.IsMain && image.ProductVariantId is null)
-                .Select(image => image.Url)
-                .FirstOrDefault(),
+            Prices = product.Prices
+                .Where(price => price.IsActive)
+                .GroupBy(price => price.PriceTypeId)
+                .ToDictionary(group => group.Key, group => group.First().Amount),
+            MainImageUrl = mainImage?.Url,
+            MainImageId = mainImage?.Id,
+            MainImageSource = mainImage?.Source,
+            MainImageSourceReference = mainImage?.SourceReference,
             Categories = product.ProductCategories
                 .Where(link => link.Category is not null)
                 .Select(link => link.Category!.Name)

@@ -25,9 +25,9 @@
           </p>
           <ul>
             <li><i class="pi pi-tag" aria-hidden="true"></i> Nombre, descripción y estado (activo / inactivo).</li>
-            <li><i class="pi pi-dollar" aria-hidden="true"></i> Precio de la lista configurada.</li>
+            <li><i class="pi pi-dollar" aria-hidden="true"></i> Precios de cada lista de Alegra configurada (detal, por mayor…). Si una lista no trae precio, se conserva el de la tienda.</li>
             <li><i class="pi pi-box" aria-hidden="true"></i> Inventario (los productos con tonos no se tocan).</li>
-            <li><i class="pi pi-image" aria-hidden="true"></i> Foto principal de Alegra para los productos que no tienen imagen.</li>
+            <li><i class="pi pi-image" aria-hidden="true"></i> Foto principal de Alegra para los productos que no tienen imagen, y la cambia si cambió en Alegra. Las imágenes subidas en la tienda no se tocan.</li>
             <li><i class="pi pi-plus-circle" aria-hidden="true"></i> Las referencias que no existan se crean <strong>inactivas</strong> para revisarlas.</li>
           </ul>
         </div>
@@ -47,7 +47,31 @@
             @if (summary.imagesImported) {
               <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.imagesImported }}</strong><span>fotos traídas</span></div>
             }
+            @if (summary.imagesReplaced) {
+              <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.imagesReplaced }}</strong><span>fotos cambiadas</span></div>
+            }
+            @if (summary.productsWithoutImage) {
+              <div class="alegra-stat alegra-stat--warn"><strong>{{ summary.productsWithoutImage }}</strong><span>sin imagen</span></div>
+            }
           </div>
+
+          @if (summary.prices?.length) {
+            <table class="alegra-prices" aria-label="Precios por lista de Alegra">
+              <thead>
+                <tr><th scope="col">Precio</th><th scope="col">Actualizados</th><th scope="col">Creados</th><th scope="col">Sin precio en Alegra</th></tr>
+              </thead>
+              <tbody>
+                @for (price of summary.prices; track price.priceTypeCode) {
+                  <tr>
+                    <th scope="row">{{ price.priceTypeName }} <small>(lista {{ price.priceListId }})</small></th>
+                    <td>{{ price.updated }}</td>
+                    <td>{{ price.created }}</td>
+                    <td [class.alegra-prices--warn]="price.missing > 0">{{ price.missing }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
 
           @if (summary.linked > 0) {
             <p class="alegra-note">
