@@ -82,7 +82,7 @@ it('shows the progress, then the summary with the issues, and tells the page to 
   expect(text(body().querySelector('.alegra-issue__text'))).toBe('12345 Sin formato · La referencia no tiene el formato de la tienda.');
   expect(Array.from(body().querySelectorAll('.alegra-note'), text)).toEqual([
     '2 productos se asociaron a su ítem de Alegra por la referencia. Desde ahora se actualizan por el id de Alegra.',
-    'Los productos creados quedaron inactivos: asígnales categorías e imágenes y actívalos.',
+    'Los productos creados quedaron inactivos: asígnales categorías, revisa su imagen y actívalos.',
   ]);
   expect(synced).toHaveBeenCalledOnce();
 });
