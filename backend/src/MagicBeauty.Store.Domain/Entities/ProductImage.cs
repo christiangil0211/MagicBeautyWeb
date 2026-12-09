@@ -28,6 +28,15 @@ public sealed class ProductImage
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// De donde salio la imagen: <see cref="ProductImageSources.Manual"/> (subida en el
+    /// administrador) o el codigo de una integracion (p. ej. "ALEGRA").
+    /// </summary>
+    public string Source { get; set; } = ProductImageSources.Manual;
+
+    /// <summary>Identificador de la imagen en el origen externo; null si es manual.</summary>
+    public string? SourceReference { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

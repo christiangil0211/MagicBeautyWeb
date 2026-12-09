@@ -87,6 +87,32 @@ it('shows the progress, then the summary with the issues, and tells the page to 
   expect(synced).toHaveBeenCalledOnce();
 });
 
+it('shows the prices per Alegra list and the products left without image', () => {
+  const { fixture, component } = setup(true, () =>
+    of(result({
+      productsWithoutImage: 3,
+      imagesReplaced: 1,
+      prices: [
+        { priceTypeCode: 'RETAIL', priceTypeName: 'Detal', priceListId: 1, updated: 2, created: 0, missing: 0 },
+        { priceTypeCode: 'WHOLESALE', priceTypeName: 'Por mayor', priceListId: 2, updated: 5, created: 7, missing: 4 },
+      ],
+    })),
+  );
+  component.openDialog();
+
+  component.run();
+  fixture.detectChanges();
+
+  const stat = (element: Element) => text(element.querySelector('strong')) + ' ' + text(element.querySelector('span'));
+  expect(Array.from(body().querySelectorAll('.alegra-stat'), stat)).toContain('1 fotos cambiadas');
+  expect(Array.from(body().querySelectorAll('.alegra-stat'), stat)).toContain('3 sin imagen');
+  const rows = Array.from(body().querySelectorAll('.alegra-prices tbody tr'), (row) =>
+    Array.from(row.querySelectorAll('th, td'), text).join(' | '),
+  );
+  expect(rows).toEqual(['Detal (lista 1) | 2 | 0 | 0', 'Por mayor (lista 2) | 5 | 7 | 4']);
+  expect(body().querySelector('.alegra-prices--warn')).not.toBeNull();
+});
+
 it('does not reload the page when nothing changed', () => {
   const { component, synced } = setup(true, () => of(result({ created: 0, updated: 0, unchanged: 4, linked: 0, skipped: 0, issues: [] })));
   component.openDialog();

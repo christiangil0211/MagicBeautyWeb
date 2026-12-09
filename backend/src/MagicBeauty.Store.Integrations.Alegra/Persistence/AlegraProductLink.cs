@@ -21,4 +21,10 @@ public sealed class AlegraProductLink
     public DateTime LinkedAt { get; set; }
 
     public DateTime LastSyncedAt { get; set; }
+
+    /// <summary>
+    /// Ultima vez que se comparo la foto principal (traida de Alegra) con la de Alegra.
+    /// Ordena las revisiones: primero las mas antiguas, asi el cupo rota entre corridas.
+    /// </summary>
+    public DateTime? ImageCheckedAt { get; set; }
 }
