@@ -19,6 +19,17 @@ export interface AlegraSyncIssue {
   message: string;
 }
 
+export interface AlegraPriceStats {
+  priceTypeCode: string;
+  priceTypeName: string;
+  /** Id de la lista de Alegra que alimenta este tipo de precio. */
+  priceListId: number;
+  updated: number;
+  created: number;
+  /** Productos sin precio en esa lista: se conservó el de la tienda. */
+  missing: number;
+}
+
 export interface AlegraSyncResult {
   total: number;
   created: number;
@@ -30,6 +41,14 @@ export interface AlegraSyncResult {
   failed: number;
   /** Productos sin imagen principal que recibieron la foto de Alegra. */
   imagesImported?: number;
+  /** Fotos traídas de Alegra que se cambiaron porque en Alegra cambiaron. */
+  imagesReplaced?: number;
+  /** Productos que siguen sin imagen principal (el motivo va en issues). */
+  productsWithoutImage?: number;
+  /** Precios por cada tipo de precio mapeado a una lista de Alegra. */
+  prices?: AlegraPriceStats[];
+  /** Productos a los que Alegra no les trae precio en alguna lista mapeada. */
+  productsMissingPrices?: number;
   startedAt: string;
   finishedAt: string;
   issues: AlegraSyncIssue[];

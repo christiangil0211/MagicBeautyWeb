@@ -31,7 +31,8 @@ de un producto solo se carga cuando algo difiere.
 |---|---|
 | Nombre y descripción | Se sobrescriben si Alegra trae un valor (si viene vacío, se conserva el de la tienda). |
 | Estado | `inactive` en Alegra desactiva el producto; `active` lo activa. |
-| Precio | El de la lista `PriceListId` reemplaza el tipo de precio `PriceTypeCode` (vacío = el predeterminado). Los demás tipos de precio se conservan. |
+| Precios | Cada lista de Alegra se asigna **por su id** a un tipo de precio de la tienda (`PriceLists`). Por cada tipo mapeado: si Alegra trae precio (> 0), se actualiza o se crea; si no lo trae, se conserva el de la tienda y queda un aviso. Los tipos de precio no mapeados no se tocan. Cambiar un precio actualiza la fecha del producto. |
+| Fotos | Producto sin imagen principal: se trae la foto favorita de Alegra (o la primera) y se guarda con origen `ALEGRA` y el id de la foto. Si la principal vino de Alegra y allí cambió, se reemplaza y se borra la anterior (registro y archivo). Las imágenes subidas en el administrador (`MANUAL`) **nunca** se reemplazan. Cada producto que queda sin imagen se reporta con su motivo. |
 | Inventario | La existencia de la variante única queda igual a `availableQuantity` de Alegra, con un movimiento `ADJUSTMENT` ("Sincronización con Alegra"). Los productos **con tonos** no se tocan (se avisa en el resumen). |
 | Referencias nuevas | Se crean **inactivas**, sin tonos y **sin marca** (`BrandId` NULL), para que el administrador les ponga marca, categorías e imágenes. |
 | Marca | La decide solo la tienda (Admin › Marcas o la ficha del producto). La sincronización **nunca crea ni cambia** una marca. |
@@ -82,11 +83,35 @@ Sección `Integrations:Alegra` (en Azure: `Integrations__Alegra__Token`, etc.):
     "Enabled": true,
     "Email": "correo-de-la-cuenta@alegra",
     "Token": "token-de-la-api",
-    "PriceListId": 1,
-    "PriceTypeCode": ""
+    "PriceLists": [
+      { "PriceListId": 1, "PriceTypeCode": "RETAIL" },
+      { "PriceListId": 2, "PriceTypeCode": "WHOLESALE" }
+    ]
   }
 }
 ```
+
+`PriceLists` asigna cada lista de precios de Alegra (por su **id**, en Alegra ›
+Inventario › Listas de precios) a un tipo de precio de la tienda (por su código).
+En la cuenta de Magic Beauty: lista 1 = General (Detal) y lista 2 = "Mayorista"
+(tipo `amount`: Alegra trae el precio ya calculado en cada ítem). Alegra envía
+`idPriceList` como texto ("2") o número; los dos se comparan bien con el id configurado.
+Un mapeo con id 0 o negativo se ignora y se avisa en el resumen.
+
+Inventario: se usa `inventory.availableQuantity`, el **total de todas las bodegas**
+(p. ej. BodegaPasoancho + Principal), no una bodega en particular. Un valor negativo se
+guarda como 0 y queda un aviso.
+
+Fotos: la imagen principal es la de `images[].favorite = true` o, si no hay, la primera.
+Se guarda su `images[].id` como referencia; la URL nunca se usa para comparar (lleva
+firma y vencimiento). Una foto sin id se trae, pero no se puede detectar si cambió.
+
+Para un tipo de precio nuevo (p. ej. distribuidor) basta con agregar una entrada. En
+Azure: `Integrations__Alegra__PriceLists__0__PriceListId`, `..._0__PriceTypeCode`,
+`..._1__PriceListId`, etc.
+
+Si `PriceLists` está vacía se usa la configuración antigua de una sola lista:
+`PriceListId` (por defecto 1) → `PriceTypeCode` (vacío = el tipo predeterminado).
 
 El correo y el token son secretos: van en `appsettings.{Ambiente}.json` (no
 versionado) o en la configuración de la App Service, nunca en el repositorio.

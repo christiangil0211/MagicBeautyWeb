@@ -68,6 +68,39 @@
   color: var(--mb-danger);
 }
 
+.alegra-prices {
+  width: 100%;
+  margin: 1rem 0 0;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+
+  th,
+  td {
+    padding: 0.4rem 0.5rem;
+    border-bottom: 1px solid var(--mb-border-soft);
+    text-align: right;
+  }
+
+  th:first-child {
+    text-align: left;
+  }
+
+  thead th {
+    color: var(--mb-text-secondary);
+    font-weight: 600;
+  }
+
+  small {
+    color: var(--mb-text-secondary);
+    font-weight: 400;
+  }
+}
+
+.alegra-prices--warn {
+  color: var(--mb-warning);
+  font-weight: 600;
+}
+
 .alegra-note,
 .alegra-error {
   display: flex;
