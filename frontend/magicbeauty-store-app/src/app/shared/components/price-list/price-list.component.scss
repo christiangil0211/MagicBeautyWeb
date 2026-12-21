@@ -48,28 +48,44 @@
 }
 
 /* ===== Ficha del producto ===== */
+/* Un precio por tarjeta, lado a lado; el primero (el que destaca el backend) más grande. */
 :host(.price-list--large) {
   .price-list {
-    gap: 0.4rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+    max-width: 26.25rem;
   }
 
   .price-list__row {
-    justify-content: flex-start;
-    gap: 0.85rem;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.2rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--mb-border-pink);
+    border-radius: var(--mb-radius);
+    background: var(--mb-surface);
 
     dt {
-      min-width: 6.5rem;
-      font-size: 0.74rem;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
     }
 
     dd {
-      font-size: 1.1rem;
+      font-size: 1.375rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--mb-text-secondary);
     }
   }
 
   .price-list__row--lead dd {
-    font-size: 2.1rem;
+    font-size: 1.75rem;
+    font-weight: 800;
     letter-spacing: -0.02em;
+    color: var(--mb-heading);
   }
 
   .price-list__empty {
@@ -78,8 +94,23 @@
 }
 
 @media (max-width: 640px) {
-  :host(.price-list--large) .price-list__row--lead dd {
-    font-size: 1.8rem;
+  :host(.price-list--large) {
+    .price-list {
+      gap: 0.625rem;
+      max-width: none;
+    }
+
+    .price-list__row {
+      padding: 0.65rem 0.875rem;
+
+      dd {
+        font-size: 1.2rem;
+      }
+    }
+
+    .price-list__row--lead dd {
+      font-size: 1.5rem;
+    }
   }
 }
 
