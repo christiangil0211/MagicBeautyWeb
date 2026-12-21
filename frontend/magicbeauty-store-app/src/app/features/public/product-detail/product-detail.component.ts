@@ -1,6 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, PLATFORM_ID, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, PLATFORM_ID, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
@@ -80,6 +80,13 @@ export class ProductDetailComponent {
   readonly isFavorite = signal(false);
   /** "Leer más" abierto. Se cierra al cambiar de producto. */
   readonly descriptionExpanded = signal(false);
+  /**
+   * Si el texto recortado esconde algo, medido en el navegador (el mismo texto
+   * cabe entero a lo ancho del escritorio y no en el celular). Null mientras no
+   * se mide, como en el SSR: ahí decide el largo del texto.
+   */
+  private readonly descriptionOverflows = signal<boolean | null>(null);
+  private readonly aboutText = viewChild<ElementRef<HTMLElement>>('aboutText');
 
   readonly related = priceAudienceState<ProductCardModel[]>(this.audience, []);
 
@@ -117,6 +124,11 @@ export class ProductDetailComponent {
    * sin descripción. El texto va completo al HTML (SEO); el recorte es solo CSS.
    */
   readonly descriptionView = computed(() => toDescriptionView(this.product()?.description));
+
+  /** "Leer más" solo cuando el recorte esconde texto; "Ver menos" mientras está abierto. */
+  readonly showDescriptionToggle = computed(
+    () => (this.descriptionView()?.long ?? false) && (this.descriptionExpanded() || this.descriptionOverflows() !== false)
+  );
 
   /** Existencias del contexto actual: del tono elegido o del producto entero. */
   readonly availableStock = computed(() => {
@@ -178,6 +190,24 @@ export class ProductDetailComponent {
         const subscription = untracked(() => this.load(reference, audience));
         onCleanup(() => subscription.unsubscribe());
       }
+    });
+
+    // Mide si el recorte de 4 líneas esconde texto; se repite al cambiar el ancho.
+    effect(onCleanup => {
+      const element = this.aboutText()?.nativeElement;
+
+      if (!this.isBrowser || !element || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+
+      const observer = new ResizeObserver(() => {
+        // Abierto no hay nada que medir: se conserva lo último medido.
+        if (element.classList.contains('about__text--clamped')) {
+          this.descriptionOverflows.set(element.scrollHeight - element.clientHeight > 1);
+        }
+      });
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
     });
 
     // Metadatos de la ficha: se aplican encima de los de la ruta cuando llega el producto.
@@ -330,6 +360,7 @@ export class ProductDetailComponent {
     this.selectedImageId.set(null);
     this.quantity.set(1);
     this.descriptionExpanded.set(false);
+    this.descriptionOverflows.set(null);
 
     const subscription = new Subscription();
     subscription.add(this.catalogService.getProductDetail(reference).subscribe({

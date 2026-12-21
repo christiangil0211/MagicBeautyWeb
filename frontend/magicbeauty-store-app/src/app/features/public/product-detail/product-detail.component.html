@@ -176,11 +176,12 @@
           @if (description.text) {
             <!-- El texto va completo en el HTML (SEO): "Leer más" solo quita el recorte de CSS. -->
             <p
+              #aboutText
               class="about__text"
               id="product-about-text"
               [class.about__text--clamped]="description.long && !descriptionExpanded()">{{ description.text }}</p>
 
-            @if (description.long) {
+            @if (showDescriptionToggle()) {
               <button
                 type="button"
                 class="about__toggle"
