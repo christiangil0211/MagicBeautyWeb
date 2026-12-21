@@ -72,6 +72,24 @@
   span span { display: block; margin-top: .22rem; color: var(--mb-text-secondary); font-size: .8rem; line-height: 1.45; }
 }
 
+.date-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem .85rem;
+  padding: .85rem;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mb-radius-sm);
+  background: var(--mb-surface);
+
+  label { flex: 1 1 14rem; min-width: 0; }
+  strong { display: block; color: var(--mb-heading); font-size: .85rem; }
+  small { color: var(--mb-text-secondary); font-weight: 400; }
+  label span { display: block; margin-top: .22rem; color: var(--mb-text-secondary); font-size: .8rem; line-height: 1.45; }
+  input { flex: 0 1 11rem; min-width: 9.5rem; }
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

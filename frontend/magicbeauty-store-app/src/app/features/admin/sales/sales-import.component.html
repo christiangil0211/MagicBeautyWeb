@@ -32,10 +32,14 @@
             </span>
           </label>
         }
-        <label class="refresh-option">
-          <span>Volver a consultar ventas desde esta fecha (opcional). Importa primero los contactos para vincular las facturas.</span>
-          <input pInputText type="date" [value]="backfillFrom()" (change)="backfillFrom.set($any($event.target).value)">
-        </label>
+        <div class="date-option">
+          <label for="sales-backfill-from">
+            <strong>Volver a consultar desde una fecha <small>(opcional)</small></strong>
+            <span>Importa primero los contactos para vincular las facturas.</span>
+          </label>
+          <input id="sales-backfill-from" pInputText type="date" [value]="backfillFrom()"
+            (change)="backfillFrom.set($any($event.target).value)">
+        </div>
       </div>
     }
 
