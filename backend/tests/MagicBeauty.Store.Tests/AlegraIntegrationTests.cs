@@ -147,7 +147,7 @@ public sealed class AlegraIntegrationTests : IDisposable
         Assert.Equal(1, result.Created);
         var product = await LoadAsync("NEW001");
         Assert.False(product.IsActive);
-        // La marca la decide solo la tienda: el producto nace sin marca.
+        // El nombre no termina en ninguna marca: nace sin marca.
         Assert.Null(product.BrandId);
         Assert.False(product.HasVariants);
         Assert.Equal(5, product.Variants.Single().Quantity);
@@ -156,7 +156,7 @@ public sealed class AlegraIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task NeverCreatesOrChangesBrands()
+    public async Task NeverCreatesBrandsAndKeepsTheBrandWhenTheNameDoesNotEndInOne()
     {
         var brandsBefore = await db.Brands.CountAsync();
 
@@ -169,6 +169,68 @@ public sealed class AlegraIntegrationTests : IDisposable
         Assert.Equal(brandsBefore, await db.Brands.CountAsync());
         Assert.False(await db.Brands.AnyAsync(brand => brand.Name == "Sin marca"));
         Assert.Equal(1, (await LoadAsync("ACO011")).BrandId);
+    }
+
+    // ----- Marca: la del final del nombre en Alegra -----
+
+    [Fact]
+    public async Task Bri057TakesTheBrandThatEndsItsAlegraName()
+    {
+        // En Alegra la referencia paso a otro producto: el nombre trae la marca nueva.
+        var result = await SyncAsync(Item("501", "ACO011", "LIP GLOSS SWEET CREAMY TRENDY", 20000m, 10));
+        db.ChangeTracker.Clear();
+
+        Assert.Equal((1, 1), (result.Updated, result.BrandsUpdated));
+        Assert.Equal(2, (await LoadAsync("ACO011")).BrandId);
+        Assert.Contains(result.Issues, issue => issue.Reference == "ACO011" && issue.Message == "Marca: Milagros → Trendy, según el nombre en Alegra.");
+    }
+
+    [Fact]
+    public async Task AWrongBrandIsFixedEvenWhenNothingElseChanged()
+    {
+        // Nombre, precio y existencias iguales: solo la marca difiere del final del nombre.
+        await SyncAsync(Item("501", "ACO011", "Labial rojo Kiss Beauty", 20000m, 10));
+        var product = await db.Products.SingleAsync(item => item.Reference == "ACO011");
+        product.BrandId = 1;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var result = await SyncAsync(Item("501", "ACO011", "Labial rojo Kiss Beauty", 20000m, 10));
+
+        Assert.Equal(1, result.BrandsUpdated);
+        Assert.Equal(3, (await LoadAsync("ACO011")).BrandId);
+    }
+
+    [Fact]
+    public async Task TheLongestBrandWinsAndAccentsOrCaseDoNotMatter()
+    {
+        await SyncAsync(
+            Item("701", "SHA032", "Shampoo ADN salmón MAGIC HAIR", 1000m, 1),
+            Item("702", "SHA033", "Shampoo liso hair", 1000m, 1),
+            Item("703", "KIT014", "Kit viajero kiss-beauty", 1000m, 1));
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(5, (await LoadAsync("SHA032")).BrandId);
+        Assert.Equal(4, (await LoadAsync("SHA033")).BrandId);
+        Assert.Equal(3, (await LoadAsync("KIT014")).BrandId);
+    }
+
+    [Fact]
+    public async Task NeverAssignsAnInactiveBrandTheNoBrandPlaceholderOrABrandInTheMiddle()
+    {
+        db.Brands.Add(new Brand { Id = 7, Name = "Sin marca" });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await SyncAsync(
+            Item("701", "TIN009", "Tinta bear kiss PURPURE", 1000m, 1),
+            Item("702", "GAN012", "Gancho mini SIN MARCA", 1000m, 1),
+            Item("703", "PRI005", "Primer Trendy keep matte", 1000m, 1));
+        db.ChangeTracker.Clear();
+
+        Assert.Null((await LoadAsync("TIN009")).BrandId);
+        Assert.Null((await LoadAsync("GAN012")).BrandId);
+        Assert.Null((await LoadAsync("PRI005")).BrandId);
     }
 
     [Fact]
@@ -700,21 +762,6 @@ public sealed class AlegraIntegrationTests : IDisposable
         AlegraMock.Verify(client => client.GetItemWithImagesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task KeepsTheMainImageTheStoreAlreadyHas()
-    {
-        db.ProductImages.Add(new ProductImage { ProductId = 1, Url = "https://blob.test/propia.png", IsMain = true, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt });
-        await db.SaveChangesAsync();
-        db.ChangeTracker.Clear();
-        DetailImages["501"] = () => [Photo("https://alegra.test/a.png")];
-
-        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
-
-        Assert.Equal(0, result.ImagesImported);
-        Assert.Empty(fakeDownloader.Requested);
-        AlegraMock.Verify(client => client.GetItemWithImagesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        Assert.Equal("https://blob.test/propia.png", Assert.Single(await ImagesAsync("ACO011")).Url);
-    }
 
     [Fact]
     public async Task AnExpiredListingUrlIsRetriedWithAFreshOneFromTheDetail()
@@ -940,21 +987,153 @@ public sealed class AlegraIntegrationTests : IDisposable
         Assert.Empty(DeletedBlobs);
     }
 
-    [Fact]
-    public async Task NeverReplacesAManualImage()
+    // ----- Alegra manda: fotos que no vinieron de Alegra -----
+
+    /// <summary>Foto que no vino de Alegra (administrador o carga inicial); por defecto, general de ACO011.</summary>
+    private async Task SeedManualImageAsync(string url, string? altText, bool isMain = true, int productId = 1, int? variantId = null)
     {
-        db.ProductImages.Add(new ProductImage { ProductId = 1, Url = "https://blob.test/propia.png", IsMain = true, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt });
+        db.ProductImages.Add(new ProductImage
+        {
+            ProductId = productId, ProductVariantId = variantId, Url = url, AltText = altText,
+            IsMain = isMain, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt
+        });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task TheAlegraPhotoReplacesAManualImageAndDeletesIt()
+    {
+        await SeedManualImageAsync("https://blob.test/propia.png", "Labial rojo");
         var item = Item("501", "ACO011", "Labial rojo", 20000m, 10);
         item.Images = [Photo("https://alegra.test/otra.png", id: "9")];
 
         var result = await SyncWithImagesAsync(item);
 
-        Assert.Equal((0, 0), (result.ImagesReplaced, result.ImagesImported));
+        Assert.Equal((1, 0), (result.ImagesReplaced, result.ImagesImported));
         var image = Assert.Single(await ImagesAsync("ACO011"));
-        Assert.Equal(("https://blob.test/propia.png", "MANUAL"), (image.Url, image.Source));
-        Assert.Empty(fakeDownloader.Requested);
+        Assert.True(image.IsMain);
+        Assert.Equal(("ALEGRA", "9", "Labial rojo"), (image.Source, image.SourceReference, image.AltText));
+        Assert.Equal(new[] { "https://blob.test/propia.png" }, DeletedBlobs);
+    }
+
+    [Fact]
+    public async Task Bri057ThePhotoOfThePreviousProductIsReplacedByTheAlegraOne()
+    {
+        // La foto de la carga inicial lleva el nombre de entonces; en Alegra la referencia ya es otro producto.
+        await SeedManualImageAsync("https://blob.test/coconut.jpg", "LIP OIL COCONUT KISS BEAUTY");
+        await SeedManualImageAsync("https://blob.test/coconut-2.jpg", "LIP OIL COCONUT KISS BEAUTY", isMain: false);
+        DetailImages["501"] = () => [Photo("https://alegra.test/sweet-creamy.png", id: "5")];
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "LIP GLOSS SWEET CREAMY TRENDY", 20000m, 10));
+
+        Assert.Equal(1, result.ImagesReplaced);
+        var image = Assert.Single(await ImagesAsync("ACO011"));
+        Assert.Equal(("ALEGRA", "LIP GLOSS SWEET CREAMY TRENDY"), (image.Source, image.AltText));
+        Assert.Equal(new[] { "https://blob.test/coconut-2.jpg", "https://blob.test/coconut.jpg" }, DeletedBlobs.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Bri057WithoutAPhotoInAlegraThePhotoOfThePreviousProductIsRemoved()
+    {
+        await SeedManualImageAsync("https://blob.test/coconut.jpg", "LIP OIL COCONUT KISS BEAUTY");
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Equal((1, 1), (result.ImagesRemoved, result.ProductsWithoutImage));
+        Assert.Empty(await ImagesAsync("ACO011"));
+        Assert.Equal(new[] { "https://blob.test/coconut.jpg" }, DeletedBlobs);
+        Assert.Contains(result.Issues, issue => issue.Reference == "ACO011"
+            && issue.Message == "Sin imagen principal: se quitó la foto de «LIP OIL COCONUT KISS BEAUTY», que era de otro producto, y en Alegra no tiene foto.");
+    }
+
+    [Fact]
+    public async Task ARenameInAlegraRemovesTheOldPhotoInTheSameRun()
+    {
+        // La foto coincide con el nombre de la tienda, pero en Alegra el producto ya se llama distinto.
+        await SeedManualImageAsync("https://blob.test/labial.png", "Labial rojo");
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Gloss cereza Trendy", 20000m, 10));
+
+        Assert.Equal(1, result.ImagesRemoved);
+        Assert.Empty(await ImagesAsync("ACO011"));
+        Assert.Equal("Gloss cereza Trendy", (await LoadAsync("ACO011")).Name);
+    }
+
+    [Theory]
+    [InlineData("LABIAL ROJO")]
+    [InlineData(null)]
+    public async Task KeepsAManualImageOfTheSameProductWhenAlegraHasNoPhoto(string? altText)
+    {
+        // Sin texto no se puede saber de que producto es: se conserva.
+        await SeedManualImageAsync("https://blob.test/propia.png", altText);
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Equal((0, 0), (result.ImagesReplaced, result.ImagesRemoved));
+        Assert.Equal("https://blob.test/propia.png", Assert.Single(await ImagesAsync("ACO011")).Url);
+        Assert.Empty(DeletedBlobs);
+        Assert.NotNull((await linksDb.ProductLinks.AsNoTracking().SingleAsync()).ImageCheckedAt);
+    }
+
+    [Fact]
+    public async Task KeepsTheManualImageWhenTheAlegraPhotoCannotBeDownloaded()
+    {
+        await SeedManualImageAsync("https://blob.test/coconut.jpg", "LIP OIL COCONUT KISS BEAUTY");
+        DetailImages["501"] = () => [Photo("https://alegra.test/rota.png", id: "5")];
+        fakeDownloader.Respond = _ => throw new AlegraImageDownloadException("Alegra no entregó la foto (HTTP 500).");
+
+        var result = await SyncWithImagesAsync(Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Equal((0, 0), (result.ImagesReplaced, result.ImagesRemoved));
+        Assert.Single(await ImagesAsync("ACO011"));
+        Assert.Contains(result.Issues, issue => issue.Message.StartsWith("No se pudo traer la foto de Alegra para reemplazar la actual"));
+    }
+
+    [Fact]
+    public async Task NeverTouchesShadePhotos()
+    {
+        var rosa = await db.ProductVariants.AsNoTracking().SingleAsync(variant => variant.Name == "Rosa");
+        await SeedManualImageAsync("https://blob.test/rosa.png", "Otro producto", productId: 2, variantId: rosa.Id);
+        await SeedManualImageAsync("https://blob.test/general.png", "Otro producto", productId: 2);
+
+        // La general es de otro producto y Alegra no tiene foto: se quita; la del tono se queda.
+        var result = await SyncWithImagesAsync(Item("502", "TON001", "Paleta de tonos", 1000m, 1));
+
+        Assert.Equal(1, result.ImagesRemoved);
+        Assert.Equal("https://blob.test/rosa.png", Assert.Single(await ImagesAsync("TON001")).Url);
+        Assert.Equal(new[] { "https://blob.test/general.png" }, DeletedBlobs);
+    }
+
+    [Fact]
+    public async Task PhotosOfAnotherProductGoBeforeTheOtherChecks()
+    {
+        await SyncAsync(Item("701", "KIT001", "Uno", 1000m, 1), Item("702", "KIT002", "Dos", 1000m, 1));
+        var kit001 = await db.Products.SingleAsync(product => product.Reference == "KIT001");
+        var kit002 = await db.Products.SingleAsync(product => product.Reference == "KIT002");
+        db.ProductImages.AddRange(
+            new ProductImage { ProductId = kit001.Id, Url = "https://blob.test/uno.png", AltText = "Uno", IsMain = true, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt },
+            new ProductImage { ProductId = kit002.Id, Url = "https://blob.test/viejo.png", AltText = "Producto anterior", IsMain = true, IsActive = true, CreatedAt = SeededAt, UpdatedAt = SeededAt });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var result = await SyncAsync(new AlegraOptions { MaxImagesPerRun = 1 }, Item("701", "KIT001", "Uno", 1000m, 1), Item("702", "KIT002", "Dos", 1000m, 1));
+
+        Assert.Equal(1, result.ImagesRemoved);
+        Assert.Empty(await ImagesAsync("KIT002"));
+        Assert.Single(await ImagesAsync("KIT001"));
+    }
+
+    [Fact]
+    public async Task APhotoOfAnotherProductLeftForTheNextRunIsReported()
+    {
+        await SeedManualImageAsync("https://blob.test/coconut.jpg", "LIP OIL COCONUT KISS BEAUTY");
+
+        var result = await SyncAsync(new AlegraOptions { MaxImagesPerRun = 0 }, Item("501", "ACO011", "Labial rojo", 20000m, 10));
+
+        Assert.Single(await ImagesAsync("ACO011"));
+        Assert.Contains(result.Issues, issue => issue.Reference == "ACO011"
+            && issue.Message == "La foto parece de otro producto («LIP OIL COCONUT KISS BEAUTY»): se revisará en la próxima actualización (cupo de fotos por corrida).");
     }
 
     [Fact]
@@ -1194,11 +1373,14 @@ public sealed class AlegraIntegrationTests : IDisposable
             .Returns((int id, ProductImageUpload u, CancellationToken t) => real.UploadImageAsync(id, u, t));
         products.Setup(s => s.DeleteImageAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .Returns((int id, CancellationToken t) => real.DeleteImageAsync(id, t));
+        products.Setup(s => s.GetImagesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((int id, CancellationToken t) => real.GetImagesAsync(id, t));
 
         return new AlegraProductSyncService(
             alegra.Object,
             products.Object,
             new PriceTypeService(new PriceTypeRepository(db)),
+            new BrandService(new BrandRepository(db), Mock.Of<IFileStorageFactory>(), NullLogger<BrandService>.Instance),
             linksDb,
             syncLock,
             Downloader,
@@ -1247,7 +1429,13 @@ public sealed class AlegraIntegrationTests : IDisposable
     {
         var options = new DbContextOptionsBuilder<MagicBeautyDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new MagicBeautyDbContext(options);
-        db.Brands.Add(new Brand { Id = 1, Name = "Milagros" });
+        db.Brands.AddRange(
+            new Brand { Id = 1, Name = "Milagros" },
+            new Brand { Id = 2, Name = "Trendy" },
+            new Brand { Id = 3, Name = "Kiss Beauty" },
+            new Brand { Id = 4, Name = "Hair" },
+            new Brand { Id = 5, Name = "Magic Hair" },
+            new Brand { Id = 6, Name = "Purpure", IsActive = false });
         db.PriceTypes.AddRange(
             new PriceType { Id = Retail, Code = "DETAL", Name = "Detal", IsDefault = true, IsActive = true },
             new PriceType { Id = Wholesale, Code = "MAYORISTA", Name = "Mayorista", IsActive = true });

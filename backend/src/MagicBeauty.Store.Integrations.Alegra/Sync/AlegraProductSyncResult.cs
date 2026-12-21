@@ -27,8 +27,20 @@ public sealed class AlegraProductSyncResult
     /// <summary>Productos sin imagen principal que recibieron la foto de Alegra.</summary>
     public int ImagesImported { get; set; }
 
-    /// <summary>Imagenes principales traidas de Alegra que se cambiaron porque en Alegra cambio la foto.</summary>
+    /// <summary>
+    /// Imagenes principales cambiadas por la de Alegra: porque alli cambio la foto o porque
+    /// la que habia no venia de Alegra (Alegra manda).
+    /// </summary>
     public int ImagesReplaced { get; set; }
+
+    /// <summary>
+    /// Productos a los que se les quito la foto porque era de un producto anterior (su nombre
+    /// ya no coincide con el de Alegra) y en Alegra no tienen foto.
+    /// </summary>
+    public int ImagesRemoved { get; set; }
+
+    /// <summary>Productos cuya marca cambio segun el final de su nombre en Alegra.</summary>
+    public int BrandsUpdated { get; set; }
 
     /// <summary>Productos que siguen sin imagen principal al terminar (el motivo va en <see cref="Issues"/>).</summary>
     public int ProductsWithoutImage { get; set; }

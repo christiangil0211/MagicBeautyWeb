@@ -32,10 +32,10 @@ de un producto solo se carga cuando algo difiere.
 | Nombre y descripción | Se sobrescriben si Alegra trae un valor (si viene vacío, se conserva el de la tienda). |
 | Estado | `inactive` en Alegra desactiva el producto; `active` lo activa. |
 | Precios | Cada lista de Alegra se asigna **por su id** a un tipo de precio de la tienda (`PriceLists`). Por cada tipo mapeado: si Alegra trae precio (> 0), se actualiza o se crea; si no lo trae, se conserva el de la tienda y queda un aviso. Los tipos de precio no mapeados no se tocan. Cambiar un precio actualiza la fecha del producto. |
-| Fotos | Producto sin imagen principal: se trae la foto favorita de Alegra (o la primera) y se guarda con origen `ALEGRA` y el id de la foto. Si la principal vino de Alegra y allí cambió, se reemplaza y se borra la anterior (registro y archivo). Las imágenes subidas en el administrador (`MANUAL`) **nunca** se reemplazan. Cada producto que queda sin imagen se reporta con su motivo. |
+| Fotos | **Alegra manda.** Producto sin imagen principal: se trae la foto favorita de Alegra (o la primera) y se guarda con origen `ALEGRA`, el id de la foto y el nombre de Alegra como texto alternativo. Si la principal vino de Alegra y allí cambió, se reemplaza y se borra la anterior (registro y archivo). Si la principal **no** vino de Alegra (subida en el administrador o de la carga inicial, `MANUAL`) y el ítem tiene foto en Alegra, la de Alegra la reemplaza y la anterior se borra, junto con las fotos generales del producto anterior. Si Alegra no tiene foto, la manual se conserva, salvo que sea **de otro producto**: su texto alternativo (el nombre del producto al subirla) ya no coincide con el nombre de Alegra; entonces se quita y el producto queda sin imagen hasta que la tenga en Alegra. Las fotos de tonos no se tocan. Cada producto que queda sin imagen se reporta con su motivo. |
 | Inventario | La existencia de la variante única queda igual a `availableQuantity` de Alegra, con un movimiento `ADJUSTMENT` ("Sincronización con Alegra"). Los productos **con tonos** no se tocan (se avisa en el resumen). |
-| Referencias nuevas | Se crean **inactivas**, sin tonos y **sin marca** (`BrandId` NULL), para que el administrador les ponga marca, categorías e imágenes. |
-| Marca | La decide solo la tienda (Admin › Marcas o la ficha del producto). La sincronización **nunca crea ni cambia** una marca. |
+| Referencias nuevas | Se crean **inactivas** y sin tonos, con la marca deducida del nombre (o sin marca), para que el administrador les ponga categorías e imágenes. |
+| Marca | Alegra no trae la marca, pero sus nombres la llevan al final ("LIP GLOSS SWEET CREAMY TRENDY"). En cada corrida, si el nombre de Alegra **termina** en el nombre de una marca activa de la tienda (sin importar tildes, signos ni mayúsculas), el producto queda con esa marca; si termina en dos (HAIR y MAGIC HAIR), gana la más larga. Sin coincidencia se conserva la de la tienda. El comodín "Sin marca" nunca se asigna y la sincronización **nunca crea** marcas: una marca nueva se crea en Admin › Marcas y la siguiente corrida la asigna. |
 
 Se omiten (y se reportan) los ítems sin referencia, con un formato de referencia
 distinto al de la tienda o repetidos. Un error en un producto no detiene a los demás.
@@ -45,11 +45,16 @@ Los datos de la tienda pasan por los servicios de `Application` (`IProductServic
 `IBrandService`, `IPriceTypeService`): la integración no toca las tablas ni las entidades
 de la tienda. Lo único que guarda es su propia tabla de vínculos, en el esquema `alegra`.
 
-### Marca (a futuro)
+### Por qué Alegra manda en foto y marca
 
-Alegra hoy no trae la marca del ítem. Si en el futuro la trajera, **solo se usaría para llenar
-la marca cuando el producto no tenga una** (`BrandId` NULL). Nunca reemplazaría la marca que
-la tienda ya asignó. No está implementado: queda anotado como regla para cuando exista.
+En Alegra una referencia puede pasar a otro producto (BRI057 era "LIP OIL COCONUT KISS BEAUTY"
+y hoy es "LIP GLOSS SWEET CREAMY TRENDY"). La sincronización cruza por el id del ítem, así que
+el nombre y los precios se actualizaban, pero la foto de la carga inicial y la marca quedaban
+del producto anterior. Ahora la foto la decide Alegra y la marca, el final del nombre de Alegra.
+
+Orden del cupo de fotos (`MaxImagesPerRun`): primero los productos sin imagen, luego las fotos
+de otro producto y al final las demás revisiones, empezando por las revisadas hace más tiempo.
+Una foto de otro producto que no alcanza el cupo queda avisada en el resumen.
 
 
 ## Base de datos (esquema `alegra`)
