@@ -25,6 +25,7 @@ import {
   toProductCard
 } from '../../../shared/models/product.model';
 import { priceAudienceState } from '../../../shared/utils/visible-price';
+import { toDescriptionView } from './product-description';
 
 /** Cuántos productos acompañan la ficha. */
 const RELATED_LIMIT = 5;
@@ -77,6 +78,8 @@ export class ProductDetailComponent {
   readonly selectedImageId = signal<number | null>(null);
   readonly quantity = signal(1);
   readonly isFavorite = signal(false);
+  /** "Leer más" abierto. Se cierra al cambiar de producto. */
+  readonly descriptionExpanded = signal(false);
 
   readonly related = priceAudienceState<ProductCardModel[]>(this.audience, []);
 
@@ -108,6 +111,12 @@ export class ProductDetailComponent {
 
     return gallery.find(image => image.id === this.selectedImageId()) ?? gallery[0];
   });
+
+  /**
+   * "Sobre este producto": el texto y el contenido (450 ml…) por separado. Null
+   * sin descripción. El texto va completo al HTML (SEO); el recorte es solo CSS.
+   */
+  readonly descriptionView = computed(() => toDescriptionView(this.product()?.description));
 
   /** Existencias del contexto actual: del tono elegido o del producto entero. */
   readonly availableStock = computed(() => {
@@ -242,6 +251,10 @@ export class ProductDetailComponent {
     });
   }
 
+  toggleDescription(): void {
+    this.descriptionExpanded.update(value => !value);
+  }
+
   toggleFavorite(): void {
     this.isFavorite.update(value => !value);
   }
@@ -316,6 +329,7 @@ export class ProductDetailComponent {
     this.selectedVariantId.set(null);
     this.selectedImageId.set(null);
     this.quantity.set(1);
+    this.descriptionExpanded.set(false);
 
     const subscription = new Subscription();
     subscription.add(this.catalogService.getProductDetail(reference).subscribe({
