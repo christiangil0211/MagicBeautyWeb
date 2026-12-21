@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using MagicBeauty.Store.Application.Common;
+using MagicBeauty.Store.Application.Features.Brands;
 using MagicBeauty.Store.Application.Features.PriceTypes;
 using MagicBeauty.Store.Application.Features.Products;
 using MagicBeauty.Store.Contracts.PriceTypes.Responses;
@@ -96,6 +97,7 @@ public sealed partial class AlegraProductSyncService(
     IAlegraClient alegraClient,
     IProductService productService,
     IPriceTypeService priceTypeService,
+    IBrandService brandService,
     AlegraDbContext linksDb,
     AlegraSyncLock syncLock,
     IAlegraImageDownloader imageDownloader,
@@ -140,6 +142,8 @@ public sealed partial class AlegraProductSyncService(
         var priceTargets = await ResolvePriceTargetsAsync(settings, result, cancellationToken);
         var catalog = new StoreCatalog(await productService.GetAllAsync(null, null, null, null, null, cancellationToken));
         var links = await LoadLinksAsync(catalog, cancellationToken);
+        // Alegra no trae la marca: se deduce del final de su nombre (ver AlegraBrandMatcher).
+        var brands = new AlegraBrandMatcher(await brandService.GetAllAsync(null, cancellationToken));
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
         var imageBudget = new ImageBudget(settings.ImportImages ? Math.Max(0, settings.MaxImagesPerRun) : 0, settings.ImportImages);
         // Las fotos se traen al final y por prioridad, no en el orden del listado de Alegra:
@@ -175,7 +179,7 @@ public sealed partial class AlegraProductSyncService(
                     {
                         // Ya asociado: el id manda, aunque la referencia haya cambiado en Alegra.
                         var linkedProduct = catalog.ById[link.ProductId];
-                        await UpdateAndCountAsync(linkedProduct, item, link, priceTargets, result, cancellationToken);
+                        await UpdateAndCountAsync(linkedProduct, item, link, priceTargets, brands, result, cancellationToken);
                         QueueImage(pendingImages, imageBudget, result, linkedProduct, link, item);
                         continue;
                     }
@@ -204,7 +208,7 @@ public sealed partial class AlegraProductSyncService(
 
                         var newLink = links.Add(existing.Id, alegraId);
                         result.Linked++;
-                        await UpdateAndCountAsync(existing, item, newLink, priceTargets, result, cancellationToken);
+                        await UpdateAndCountAsync(existing, item, newLink, priceTargets, brands, result, cancellationToken);
                         QueueImage(pendingImages, imageBudget, result, existing, newLink, item);
                         continue;
                     }
@@ -215,7 +219,7 @@ public sealed partial class AlegraProductSyncService(
                         continue;
                     }
 
-                    var created = await CreateAsync(reference, name, item, priceTargets, result, cancellationToken);
+                    var created = await CreateAsync(reference, name, item, priceTargets, brands, result, cancellationToken);
                     var createdProduct = catalog.Add(created);
                     var createdLink = links.Add(created.Id, alegraId);
                     createdLink.DescriptionHash = DescriptionHash(item);
@@ -281,10 +285,11 @@ public sealed partial class AlegraProductSyncService(
         AlegraItem item,
         AlegraProductLink link,
         IReadOnlyList<PriceTarget> priceTargets,
+        AlegraBrandMatcher brands,
         AlegraProductSyncResult result,
         CancellationToken cancellationToken)
     {
-        var changed = await UpdateAsync(product, item, link, priceTargets, result, cancellationToken);
+        var changed = await UpdateAsync(product, item, link, priceTargets, brands, result, cancellationToken);
         link.LastSyncedAt = DateTime.UtcNow;
 
         if (changed) result.Updated++;
@@ -296,10 +301,14 @@ public sealed partial class AlegraProductSyncService(
         AlegraItem item,
         AlegraProductLink link,
         IReadOnlyList<PriceTarget> priceTargets,
+        AlegraBrandMatcher brands,
         AlegraProductSyncResult result,
         CancellationToken cancellationToken)
     {
         var alegraName = string.IsNullOrWhiteSpace(item.Name) ? null : item.Name.Trim();
+        // La marca con la que termina el nombre de Alegra; sin coincidencia se conserva la de la tienda.
+        var matchedBrand = brands.Match(alegraName ?? listed.Name);
+        var brandId = matchedBrand?.Id ?? listed.BrandId;
         var descriptionHash = DescriptionHash(item);
         var amounts = ReadPrices(item, priceTargets, result, listed.Reference, listed.Name);
         var quantity = AlegraQuantity(item, result, listed.Reference, listed.Name);
@@ -319,6 +328,7 @@ public sealed partial class AlegraProductSyncService(
         var mayDiffer =
             (alegraName is not null && alegraName != listed.Name)
             || item.IsActive != listed.IsActive
+            || brandId != listed.BrandId
             || (quantity is not null && !listed.HasVariants && quantity != listed.TotalQuantity)
             // El listado trae los precios activos por tipo: un precio faltante, inactivo o distinto exige el detalle.
             || amounts.Any(price => !listed.Prices.TryGetValue(price.Target.PriceTypeId, out var current) || current != price.Amount)
@@ -337,17 +347,31 @@ public sealed partial class AlegraProductSyncService(
         var name = alegraName ?? product.Name;
         var description = string.IsNullOrWhiteSpace(item.Description) ? product.Description : item.Description.Trim();
 
-        if (name != product.Name || description != product.Description || item.IsActive != product.IsActive)
+        // Con el detalle a la vista: la marca deducida, o la que el producto ya tiene.
+        brandId = matchedBrand?.Id ?? product.BrandId;
+
+        if (name != product.Name || description != product.Description || item.IsActive != product.IsActive || brandId != product.BrandId)
         {
             await productService.UpdateAsync(product.Id, new UpdateProductRequest
             {
                 Name = name,
                 Description = description,
-                // La marca nunca se toca desde Alegra: se conserva la de la tienda.
-                BrandId = product.BrandId,
+                BrandId = brandId,
                 IsActive = item.IsActive
             }, cancellationToken);
             changed = true;
+
+            if (brandId != product.BrandId)
+            {
+                result.BrandsUpdated++;
+                result.Issues.Add(new AlegraSyncIssue
+                {
+                    Kind = AlegraSyncIssue.Warning,
+                    Reference = product.Reference,
+                    Name = name,
+                    Message = $"Marca: {(string.IsNullOrEmpty(product.BrandName) ? "sin marca" : product.BrandName)} → {matchedBrand!.Name}, según el nombre en Alegra."
+                });
+            }
         }
 
         // Que pasa con cada precio que trae Alegra: se crea (no existia) o se actualiza (cambio o estaba inactivo).
@@ -406,6 +430,7 @@ public sealed partial class AlegraProductSyncService(
         string name,
         AlegraItem item,
         IReadOnlyList<PriceTarget> priceTargets,
+        AlegraBrandMatcher brands,
         AlegraProductSyncResult result,
         CancellationToken cancellationToken)
     {
@@ -416,8 +441,8 @@ public sealed partial class AlegraProductSyncService(
             Reference = reference,
             Name = name,
             Description = string.IsNullOrWhiteSpace(item.Description) ? null : item.Description.Trim(),
-            // La marca la decide solo la tienda: Alegra no la trae y el producto nace sin marca.
-            BrandId = null,
+            // Alegra no trae la marca: la del final del nombre, o sin marca.
+            BrandId = brands.Match(name)?.Id,
             HasVariants = false,
             // Nace inactivo: el administrador le pone categorias e imagenes y lo publica.
             IsActive = false,
@@ -471,11 +496,14 @@ public sealed partial class AlegraProductSyncService(
     // ----- Fotos -----
 
     /// <summary>
-    /// Anota el producto para revisar su foto al final de la corrida:
+    /// Anota el producto para revisar su foto al final de la corrida. Alegra manda sobre la
+    /// foto de los productos vinculados:
     /// <list type="bullet">
     /// <item>Sin imagen principal: se le busca la foto de Alegra.</item>
     /// <item>Con imagen principal traida de Alegra: se mira si en Alegra cambio.</item>
-    /// <item>Con imagen manual: nunca se toca.</item>
+    /// <item>Con una imagen que no vino de Alegra (subida a mano o de la carga inicial): si el
+    /// item tiene foto en Alegra, la reemplaza. Si no tiene, se conserva, salvo que sea de un
+    /// producto anterior (su texto, el nombre al subirla, ya no coincide con Alegra).</item>
     /// </list>
     /// </summary>
     private void QueueImage(
@@ -491,6 +519,9 @@ public sealed partial class AlegraProductSyncService(
             return;
         }
 
+        // El nombre vigente es el de Alegra: el del listado de la tienda puede ser el anterior.
+        var alegraName = string.IsNullOrWhiteSpace(item.Name) ? product.Name : item.Name.Trim();
+
         if (string.IsNullOrEmpty(product.MainImageUrl))
         {
             if (imageMemory.RecentlyWithoutImage(link.AlegraItemId))
@@ -499,23 +530,40 @@ public sealed partial class AlegraProductSyncService(
                 return;
             }
 
-            pending.Add(new ImageCandidate(product, link, item, Replace: false));
+            pending.Add(new ImageCandidate(product, link, item, ImageWork.Import, alegraName));
             return;
         }
 
-        // Solo se puede saber si cambio cuando se guardo el id de la foto de Alegra.
-        if (string.Equals(product.MainImageSource, ImageSource, StringComparison.Ordinal)
-            && product.MainImageId is not null
-            && !string.IsNullOrEmpty(product.MainImageSourceReference))
+        if (string.Equals(product.MainImageSource, ImageSource, StringComparison.Ordinal))
         {
-            pending.Add(new ImageCandidate(product, link, item, Replace: true));
+            // Solo se puede saber si cambio cuando se guardo el id de la foto de Alegra.
+            if (product.MainImageId is not null && !string.IsNullOrEmpty(product.MainImageSourceReference))
+            {
+                pending.Add(new ImageCandidate(product, link, item, ImageWork.CheckAlegra, alegraName));
+            }
+
+            return;
         }
+
+        pending.Add(new ImageCandidate(product, link, item, ImageWork.Adopt, alegraName)
+        {
+            Stale = IsFromAnotherProduct(product.MainImageAltText, alegraName)
+        });
     }
+
+    /// <summary>
+    /// Una foto que no vino de Alegra es de otro producto cuando su texto alternativo (el
+    /// nombre que tenia el producto al subirla) no coincide con el nombre de Alegra: la
+    /// referencia paso a otro producto o se renombro. Sin texto no se puede saber.
+    /// </summary>
+    private static bool IsFromAnotherProduct(string? altText, string alegraName) =>
+        !string.IsNullOrWhiteSpace(altText) && !AlegraBrandMatcher.SameName(altText, alegraName);
 
     /// <summary>
     /// Trae las fotos pendientes dentro del cupo y del tiempo de la corrida. Primero los
     /// productos sin imagen (los que no fallaron hace poco y, entre ellos, los mas recientes
-    /// de la tienda); despues, las fotos de Alegra revisadas hace mas tiempo.
+    /// de la tienda); despues, las fotos que son de otro producto; al final, las demas
+    /// revisiones, empezando por las revisadas hace mas tiempo.
     /// </summary>
     private async Task ImportImagesAsync(
         List<ImageCandidate> pending,
@@ -531,9 +579,9 @@ public sealed partial class AlegraProductSyncService(
 
         var deadline = result.StartedAt + TimeSpan.FromSeconds(Math.Max(0, settings.ImageTimeLimitSeconds));
         var ordered = pending
-            .OrderBy(candidate => candidate.Replace)
-            .ThenBy(candidate => !candidate.Replace && imageMemory.RecentlyFailed(candidate.Link.AlegraItemId))
-            .ThenBy(candidate => candidate.Replace ? candidate.Link.ImageCheckedAt ?? DateTime.MinValue : DateTime.MinValue)
+            .OrderBy(candidate => candidate.Priority)
+            .ThenBy(candidate => candidate.Work == ImageWork.Import && imageMemory.RecentlyFailed(candidate.Link.AlegraItemId))
+            .ThenBy(candidate => candidate.Work == ImageWork.Import ? DateTime.MinValue : candidate.Link.ImageCheckedAt ?? DateTime.MinValue)
             .ThenByDescending(candidate => candidate.Product.Id)
             .ToList();
 
@@ -546,9 +594,15 @@ public sealed partial class AlegraProductSyncService(
                 budget.Stop();
             }
 
-            if (candidate.Replace)
+            if (candidate.Work == ImageWork.CheckAlegra)
             {
                 await CheckAlegraImageAsync(candidate, budget, result, cancellationToken);
+                continue;
+            }
+
+            if (candidate.Work == ImageWork.Adopt)
+            {
+                await AdoptAlegraImageAsync(candidate, budget, result, cancellationToken);
                 continue;
             }
 
@@ -689,6 +743,116 @@ public sealed partial class AlegraProductSyncService(
         }
     }
 
+    /// <summary>
+    /// La imagen principal no vino de Alegra. Si el item tiene foto en Alegra, esa pasa a ser
+    /// la principal y la anterior se borra (registro y archivo), con las demas fotos generales
+    /// que eran del producto anterior. Si Alegra no tiene foto, la actual se conserva salvo que
+    /// sea de otro producto: entonces se quita y el producto queda sin imagen hasta que la
+    /// tenga en Alegra. Las fotos de tonos no se tocan.
+    /// </summary>
+    private async Task AdoptAlegraImageAsync(
+        ImageCandidate candidate,
+        ImageBudget budget,
+        AlegraProductSyncResult result,
+        CancellationToken cancellationToken)
+    {
+        var product = candidate.Product;
+        var alegraId = candidate.Link.AlegraItemId;
+
+        if (!budget.TryTake())
+        {
+            if (candidate.Stale)
+            {
+                result.Issues.Add(new AlegraSyncIssue
+                {
+                    Kind = AlegraSyncIssue.Warning,
+                    Reference = product.Reference,
+                    Name = candidate.AlegraName,
+                    Message = $"La foto parece de otro producto («{product.MainImageAltText}»): se revisará en la próxima actualización (cupo de fotos por corrida)."
+                });
+            }
+
+            return;
+        }
+
+        try
+        {
+            var images = candidate.Item.Images is { Count: > 0 } fromListing
+                ? fromListing
+                : await DetailImagesAsync(alegraId, cancellationToken);
+            candidate.Link.ImageCheckedAt = DateTime.UtcNow;
+
+            if (!OrderedImages(images).Any())
+            {
+                if (candidate.Stale)
+                {
+                    await DeleteImagesAsync(candidate, image => IsFromAnotherProduct(image.AltText, candidate.AlegraName), cancellationToken);
+                    result.ImagesRemoved++;
+                    ReportWithoutImage(result, product, $"se quitó la foto de «{product.MainImageAltText}», que era de otro producto, y en Alegra no tiene foto.");
+                }
+
+                return;
+            }
+
+            var attempt = await TryUploadAlegraImageAsync(candidate with { Item = new AlegraItem { Id = alegraId, Images = images } }, cancellationToken);
+            if (attempt.Image is null)
+            {
+                result.Issues.Add(new AlegraSyncIssue
+                {
+                    Kind = AlegraSyncIssue.Warning,
+                    Reference = product.Reference,
+                    Name = candidate.AlegraName,
+                    Message = "No se pudo traer la foto de Alegra para reemplazar la actual: " + (attempt.Failure ?? "Alegra no la entregó.") + " Se conservó la actual."
+                });
+                return;
+            }
+
+            result.ImagesReplaced++;
+            var previousId = product.MainImageId;
+            product.MainImageUrl = attempt.Image.Url;
+            product.MainImageId = attempt.Image.Id;
+            product.MainImageSource = ImageSource;
+
+            // La anterior principal y las fotos generales del producto anterior.
+            await DeleteImagesAsync(
+                candidate,
+                image => image.Id != attempt.Image.Id && (image.Id == previousId || IsFromAnotherProduct(image.AltText, candidate.AlegraName)),
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            HandleAlegraError(exception, budget, alegraId);
+            result.Issues.Add(new AlegraSyncIssue
+            {
+                Kind = AlegraSyncIssue.Warning,
+                Reference = product.Reference,
+                Name = candidate.AlegraName,
+                Message = "No se pudo revisar la foto en Alegra: " + ReadableMessage(exception)
+            });
+            logger.LogWarning(exception, "Alegra: no se pudo revisar la foto del item {AlegraId} ({Reference})", alegraId, product.Reference);
+        }
+    }
+
+    /// <summary>Borra (registro y archivo) las fotos generales que no vinieron de Alegra y cumplen la condicion.</summary>
+    private async Task DeleteImagesAsync(ImageCandidate candidate, Func<ProductImageDto, bool> shouldDelete, CancellationToken cancellationToken)
+    {
+        var images = await productService.GetImagesAsync(candidate.Product.Id, cancellationToken);
+
+        foreach (var image in images.Where(image => image.ProductVariantId is null
+                     && !string.Equals(image.Source, ImageSource, StringComparison.Ordinal)
+                     && shouldDelete(image)))
+        {
+            try
+            {
+                await productService.DeleteImageAsync(image.Id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception, "Alegra: no se pudo borrar la foto {ImageId} de {Reference}", image.Id, candidate.Product.Reference);
+            }
+        }
+    }
+
     private void HandleAlegraError(Exception exception, ImageBudget budget, string alegraId)
     {
         if (exception is AlegraException { RateLimited: true })
@@ -715,11 +879,11 @@ public sealed partial class AlegraProductSyncService(
         var alegraId = candidate.Link.AlegraItemId;
         var fromListing = candidate.Item.Images is { Count: > 0 };
         var images = fromListing ? candidate.Item.Images! : await DetailImagesAsync(alegraId, cancellationToken);
-        var attempt = await TryUploadAsync(candidate.Product, images, cancellationToken);
+        var attempt = await TryUploadAsync(candidate, images, cancellationToken);
 
         if (attempt.Image is null && fromListing && attempt.Expired)
         {
-            attempt = await TryUploadAsync(candidate.Product, await DetailImagesAsync(alegraId, cancellationToken), cancellationToken);
+            attempt = await TryUploadAsync(candidate, await DetailImagesAsync(alegraId, cancellationToken), cancellationToken);
         }
 
         return attempt;
@@ -734,7 +898,7 @@ public sealed partial class AlegraProductSyncService(
     /// motivo = no habia ninguna foto utilizable.
     /// </summary>
     private async Task<UploadAttempt> TryUploadAsync(
-        ProductListItemDto product,
+        ImageCandidate candidate,
         IReadOnlyList<AlegraItemImage> images,
         CancellationToken cancellationToken)
     {
@@ -760,8 +924,9 @@ public sealed partial class AlegraProductSyncService(
                 await using (content)
                 {
                     var saved = await productService.UploadImageAsync(
-                        product.Id,
-                        new ProductImageUpload(content, content.Length, product.Name, ProductVariantId: null, DisplayOrder: 0, IsMain: true,
+                        candidate.Product.Id,
+                        // El texto es el nombre vigente en Alegra: asi se sabe de que producto es la foto.
+                        new ProductImageUpload(content, content.Length, candidate.AlegraName, ProductVariantId: null, DisplayOrder: 0, IsMain: true,
                             Source: ImageSource, SourceReference: ImageKey(image)),
                         cancellationToken);
                     return new UploadAttempt(saved, null, false);
@@ -776,7 +941,7 @@ public sealed partial class AlegraProductSyncService(
             {
                 failure = "error al subir la foto al almacenamiento.";
                 expired = false;
-                logger.LogWarning(exception, "Alegra: no se pudo guardar la foto de {Reference}", product.Reference);
+                logger.LogWarning(exception, "Alegra: no se pudo guardar la foto de {Reference}", candidate.Product.Reference);
             }
         }
 
@@ -815,9 +980,29 @@ public sealed partial class AlegraProductSyncService(
         });
     }
 
+    /// <summary>Que se hace con la foto de un producto al final de la corrida.</summary>
+    private enum ImageWork
+    {
+        /// <summary>No tiene imagen principal: se trae la de Alegra.</summary>
+        Import,
+
+        /// <summary>Su imagen principal vino de Alegra: se mira si alli cambio.</summary>
+        CheckAlegra,
+
+        /// <summary>Su imagen principal no vino de Alegra: la de Alegra la reemplaza.</summary>
+        Adopt
+    }
+
     /// <summary>Producto cuya foto se revisa al final de la corrida.</summary>
-    /// <param name="Replace">false = no tiene imagen; true = tiene una de Alegra que puede haber cambiado.</param>
-    private sealed record ImageCandidate(ProductListItemDto Product, AlegraProductLink Link, AlegraItem Item, bool Replace);
+    /// <param name="AlegraName">Nombre vigente en Alegra; con el se guardan y se comparan las fotos.</param>
+    private sealed record ImageCandidate(ProductListItemDto Product, AlegraProductLink Link, AlegraItem Item, ImageWork Work, string AlegraName)
+    {
+        /// <summary>La foto que tiene es de un producto anterior (solo en <see cref="ImageWork.Adopt"/>).</summary>
+        public bool Stale { get; init; }
+
+        /// <summary>Orden en el cupo: sin imagen, luego fotos de otro producto, luego el resto.</summary>
+        public int Priority => Work == ImageWork.Import ? 0 : Stale ? 1 : 2;
+    }
 
     private sealed record UploadAttempt(ProductImageDto? Image, string? Failure, bool Expired);
 

@@ -1018,6 +1018,7 @@ public sealed partial class ProductService(
             MainImageId = mainImage?.Id,
             MainImageSource = mainImage?.Source,
             MainImageSourceReference = mainImage?.SourceReference,
+            MainImageAltText = mainImage?.AltText,
             Categories = product.ProductCategories
                 .Where(link => link.Category is not null)
                 .Select(link => link.Category!.Name)
@@ -1115,7 +1116,8 @@ public sealed partial class ProductService(
             AltText = image.AltText,
             DisplayOrder = image.DisplayOrder,
             IsMain = image.IsMain,
-            IsActive = image.IsActive
+            IsActive = image.IsActive,
+            Source = image.Source
         };
     }
 }
