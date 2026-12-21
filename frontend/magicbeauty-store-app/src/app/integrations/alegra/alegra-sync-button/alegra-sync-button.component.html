@@ -50,6 +50,12 @@
             @if (summary.imagesReplaced) {
               <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.imagesReplaced }}</strong><span>fotos cambiadas</span></div>
             }
+            @if (summary.imagesRemoved) {
+              <div class="alegra-stat alegra-stat--warn"><strong>{{ summary.imagesRemoved }}</strong><span>fotos de otro producto quitadas</span></div>
+            }
+            @if (summary.brandsUpdated) {
+              <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.brandsUpdated }}</strong><span>marcas corregidas</span></div>
+            }
             @if (summary.productsWithoutImage) {
               <div class="alegra-stat alegra-stat--warn"><strong>{{ summary.productsWithoutImage }}</strong><span>sin imagen</span></div>
             }
