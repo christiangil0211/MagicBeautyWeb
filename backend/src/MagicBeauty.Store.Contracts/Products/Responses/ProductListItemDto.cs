@@ -36,6 +36,13 @@ public sealed class ProductListItemDto
     /// <summary>Identificador de la imagen principal en su origen externo.</summary>
     public string? MainImageSourceReference { get; set; }
 
+    /// <summary>
+    /// Texto alternativo de la imagen principal. En las fotos cargadas en lote es el nombre
+    /// que tenia el producto al subirlas: la sincronizacion con Alegra lo usa para notar que
+    /// la foto quedo de un producto anterior.
+    /// </summary>
+    public string? MainImageAltText { get; set; }
+
     /// <summary>Nombres de las categorias asociadas, para la columna del listado.</summary>
     public List<string> Categories { get; set; } = [];
 
