@@ -139,7 +139,9 @@ describe('buildBannerPrompt', () => {
     expect(prompt).toContain('IMAGEN 2: CUADRADA');
     expect(prompt).toContain('1080 × 1080 píxeles');
     expect(prompt).toContain('al menos 110 px');
-    expect(prompt).toContain('Solo un botón: "Ver regalos"');
+    expect(prompt).toContain('"Ver regalos" centrado en la mitad izquierda y "Cotiza el tuyo" centrado en la mitad derecha');
+    expect(prompt).not.toContain('Solo un botón');
+    expect(buildBannerPrompt({ ...base, buttons: ['Ver regalos'], includeMobile: true })).toContain('Solo un botón: "Ver regalos"');
     expect(prompt.match(/Titular:/g)?.length).toBe(1);
   });
 
@@ -304,4 +306,36 @@ it('prefills the AI prompt with the banner texts', () => {
   expect(component.promptOpen()).toBe(true);
   expect(component.prompt()).toContain('Titular: "Título 1"');
   expect(component.prompt()).toContain('"Ver regalos"');
+});
+
+it('allows two phone links, left half first, and sends both', () => {
+  const { component, root, fixture } = setup();
+
+  component.select(component.banners()[0]);
+  component.addMobileCta();
+  component.addMobileCta();
+  component.addMobileCta();
+  expect(component.mobileCtas.length).toBe(2);
+  expect(component.mobileCtaName(0)).toBe('Enlace de la mitad izquierda');
+  expect(component.mobileCtaName(1)).toBe('Enlace de la mitad derecha');
+
+  component.mobileCtas.at(0).patchValue({ label: 'Ver catálogo digital', link: '/catalogo' });
+  component.mobileCtas.at(1).patchValue({ label: 'Ver catálogo tradicional', link: '/catalogos' });
+  fixture.detectChanges();
+  expect(root.textContent).toContain('el primero es la mitad izquierda y el segundo la mitad derecha');
+  expect(component.draftSlide()?.mobileCtas?.map(cta => cta.link)).toEqual(['/catalogo', '/catalogos']);
+});
+
+it('copies both drawn buttons to the phone links', () => {
+  const { component } = setup();
+
+  component.select(component.banners()[0]);
+  component.form.controls.linkMode.setValue('zones');
+  component.addHotspot();
+  component.addHotspot();
+  component.hotspots.at(0).patchValue({ label: 'Ver catálogo digital', link: '/catalogo' });
+  component.hotspots.at(1).patchValue({ label: 'Ver catálogo tradicional', link: '/catalogos' });
+  component.copyLinksToMobile();
+
+  expect(component.mobileCtas.getRawValue().map(cta => cta.link)).toEqual(['/catalogo', '/catalogos']);
 });

@@ -32,9 +32,13 @@
                   <a class="home-slide__hotspot" [routerLink]="spot.link" [attr.aria-label]="spot.label"
                     [style.left.%]="spot.left" [style.top.%]="spot.top" [style.width.%]="spot.width" [style.height.%]="spot.height"></a>
                 }
-                <!-- En celular toda la imagen es un solo enlace (las zonas quedarían diminutas). -->
-                @if (mobileLink(slide); as tap) {
-                  <a class="home-slide__tap" [routerLink]="tap.link" [attr.aria-label]="tap.label"></a>
+                <!--
+                  En celular las zonas quedarían diminutas: con un enlace, toda la imagen
+                  lleva a él; con dos, la mitad izquierda al primero y la derecha al segundo.
+                -->
+                @let taps = mobileLinks(slide);
+                @for (tap of taps; track $index) {
+                  <a class="home-slide__tap" [class.home-slide__tap--half]="taps.length > 1" [routerLink]="tap.link" [attr.aria-label]="tap.label"></a>
                 }
               </div>
             </div>

@@ -304,19 +304,19 @@
           </div>
 
           <h4>Al tocarla en el celular</h4>
-          <small class="hint">En el celular toda la imagen es un solo enlace (los botones dibujados quedarían diminutos). Si lo dejas vacío, usa el enlace del banner o su primera zona.</small>
+          <small class="hint">En el celular los botones dibujados quedarían diminutos, así que se toca la imagen: con un enlace, toda la imagen lleva a él; con dos, el primero es la <strong>mitad izquierda</strong> y el segundo la <strong>mitad derecha</strong>. Si lo dejas vacío, usa el enlace del banner o su primera zona.</small>
           <div class="rows" formArrayName="mobileCtas">
             @for (cta of mobileCtas.controls; track cta; let c = $index) {
               <div class="row-inline" [formGroupName]="c">
-                <input pInputText formControlName="label" maxlength="80" placeholder="Descripción del enlace" aria-label="Descripción del enlace en celular" />
-                <input pInputText formControlName="link" list="banner-store-paths" placeholder="/catalogo" aria-label="Página del enlace en celular" />
-                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" aria-label="Quitar el enlace en celular" (onClick)="removeMobileCta(c)" />
+                <input pInputText formControlName="label" maxlength="80" [placeholder]="mobileCtas.length > 1 ? 'Descripción (' + (c === 0 ? 'mitad izquierda' : 'mitad derecha') + ')' : 'Descripción del enlace'" [attr.aria-label]="mobileCtaName(c) + ': descripción'" />
+                <input pInputText formControlName="link" list="banner-store-paths" placeholder="/catalogo" [attr.aria-label]="mobileCtaName(c) + ': página'" />
+                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" [attr.aria-label]="'Quitar ' + mobileCtaName(c).toLowerCase()" (onClick)="removeMobileCta(c)" />
               </div>
             }
           </div>
           @if (mobileCtas.length < maxMobileCtas) {
             <div class="zone-actions">
-              <p-button label="Usar otra página en celular" icon="pi pi-plus" severity="secondary" [text]="true" size="small" (onClick)="addMobileCta()" />
+              <p-button [label]="mobileCtas.length ? 'Agregar enlace para la mitad derecha' : 'Usar otra página en celular'" icon="pi pi-plus" severity="secondary" [text]="true" size="small" (onClick)="addMobileCta()" />
               @if (form.controls.linkMode.value !== 'none') {
                 <p-button label="Copiar del enlace" icon="pi pi-copy" severity="secondary" [text]="true" size="small" (onClick)="copyLinksToMobile()" />
               }
@@ -432,7 +432,7 @@
           </div>
         </div>
         @if (promptForm.controls.includeMobile.value) {
-          <small class="hint">En la versión para celular solo va el botón 1: allí toda la imagen es un solo enlace.</small>
+          <small class="hint">En la versión para celular, con dos botones el botón 1 va en la mitad izquierda y el botón 2 en la derecha: cada mitad de la imagen lleva a su enlace.</small>
         }
       }
 

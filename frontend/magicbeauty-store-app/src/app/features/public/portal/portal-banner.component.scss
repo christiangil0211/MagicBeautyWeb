@@ -63,8 +63,10 @@
 .home-slide__details.is-active { visibility: visible; }
 .home-slide__details p { margin: 0; color: var(--mb-text-secondary); font-size: 13px; line-height: 1.5; }
 .home-slide__details strong { color: var(--mb-wine); }
-/* Enlace de toda la imagen en celular: oculto en pantallas grandes. */
+/* Enlaces de celular (toda la imagen, o una mitad cada uno): ocultos en pantallas grandes. */
 .home-slide__tap { display: none; position: absolute; inset: 0; }
+.home-slide__tap--half { right: 50%; }
+.home-slide__tap--half + .home-slide__tap--half { right: 0; left: 50%; }
 .home-slide__tap:focus-visible { outline: 3px solid var(--mb-primary-hover); outline-offset: -3px; }
 
 @keyframes banner-appear { from { opacity: 0.6; } to { opacity: 1; } }
