@@ -70,7 +70,7 @@ export interface BannerPromptOptions {
   theme: string;
   headline: string;
   subtitle: string;
-  /** Textos de los botones dibujados (0 a 2). En la versión de celular solo va el primero. */
+  /** Textos de los botones dibujados (0 a 2). En la de celular, con dos, uno en cada mitad. */
   buttons: string[];
   /** Productos o elementos que deben aparecer. */
   products: string;
@@ -168,8 +168,12 @@ export function buildBannerPrompt(options: BannerPromptOptions): string {
 
     if (full) {
       lines.push('- El titular debe medir al menos 110 px de alto y los demás textos al menos 50 px.');
-      if (buttons.length) {
+      if (buttons.length === 1) {
         lines.push(`- Solo un botón: ${quote(buttons[0])}, centrado bajo los textos, de unos 100 px de alto.`);
+      } else if (buttons.length > 1) {
+        lines.push(
+          `- Dos botones bajo los textos, en una sola fila y a la misma altura, de unos 100 px de alto: ${quote(buttons[0])} centrado en la mitad izquierda y ${quote(buttons[1])} centrado en la mitad derecha. En el celular cada mitad de la imagen lleva a su botón.`
+        );
       }
     }
 
@@ -283,7 +287,7 @@ function drawMobileGuide(canvas: HTMLCanvasElement): void {
   context.fillText('Textos centrados (mitad superior)', size / 2, 170);
   context.font = '400 32px Inter, Arial, sans-serif';
   context.fillText('Titular ≥ 110 px · textos ≥ 50 px', size / 2, 230);
-  context.fillText('Un solo botón, centrado bajo los textos', size / 2, size / 2 - 40);
+  context.fillText('1 botón centrado, o 2: uno en cada mitad', size / 2, size / 2 - 40);
   context.fillText('Productos / imagen principal', size / 2, size * 0.75);
   context.fillText('Margen de seguridad: 60 px', size / 2, 40);
   context.textAlign = 'start';

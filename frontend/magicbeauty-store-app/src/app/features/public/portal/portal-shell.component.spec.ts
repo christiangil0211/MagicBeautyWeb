@@ -105,7 +105,7 @@ it('shows four image banners chosen with dots, plus previous, next and pause con
   }
 });
 
-it('keeps both catalog links on the wholesale banner and makes the whole image one link for mobile', async () => {
+it('keeps both catalog links on the wholesale banner and splits the image in two halves for mobile', async () => {
   const harness = await setup();
   await harness.navigateByUrl('/');
   const root = harness.fixture.nativeElement as HTMLElement;
@@ -116,8 +116,13 @@ it('keeps both catalog links on the wholesale banner and makes the whole image o
     ['Ver catálogo digital', '/catalogo'],
     ['Ver catálogo tradicional', '/catalogos']
   ]);
-  // En celular, un solo enlace sobre toda la imagen (las zonas se ocultan por CSS) y nada debajo.
-  expect(root.querySelector('.home-slide__tap')?.getAttribute('href')).toBe('/catalogo');
+  // En celular (las zonas se ocultan por CSS): mitad izquierda al digital, derecha al tradicional, y nada debajo.
+  const taps = Array.from(root.querySelectorAll('.home-slide__tap'));
+  expect(taps.map(link => [link.getAttribute('aria-label'), link.getAttribute('href')])).toEqual([
+    ['Ver catálogo digital', '/catalogo'],
+    ['Ver catálogo tradicional', '/catalogos']
+  ]);
+  for (const tap of taps) expect(tap.classList).toContain('home-slide__tap--half');
   expect(root.querySelectorAll('.home-slide__details a').length).toBe(0);
   expect(root.querySelector('.home-slide__title')?.textContent).toBe('Tu belleza, también en grandes cantidades');
 });
@@ -137,6 +142,41 @@ it('links the store banner to the digital catalog and leaves the payments banner
   expect(root.querySelectorAll('.home-slide a, .home-slide__details.is-active a').length).toBe(0);
   expect(root.querySelector('.home-slide__media img')?.getAttribute('alt')).toContain('transferencias bancarias');
   expect(root.querySelector('.home-slide__title')?.textContent).toBe('Compra fácil y segura');
+});
+
+describe('al cambiar de pestaña', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** El título de la página queda a 600 px del borde: hay que bajar para verlo. */
+  async function setupScroll() {
+    const harness = await setup();
+    await harness.navigateByUrl('/');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, this.classList.contains('page-heading') ? 600 : 0, 100, 40);
+    });
+    const go = async (url: string) => {
+      await harness.navigateByUrl(url);
+      await harness.fixture.whenStable();
+    };
+    return { scrollTo, go };
+  }
+
+  it.each(['/catalogo', '/catalogos'])('scrolls down to the page title when opening %s', async url => {
+    const { scrollTo, go } = await setupScroll();
+    await go(url);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect((scrollTo.mock.calls[0][0] as ScrollToOptions).top).toBeGreaterThan(0);
+  });
+
+  it('does not scroll again on a search inside the same catalog, nor on other tabs', async () => {
+    const { scrollTo, go } = await setupScroll();
+    await go('/catalogo');
+    await go('/catalogo?q=labial');
+    await go('/mayoristas');
+    await go('/pedido');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('changes slide on a touch swipe', async () => {

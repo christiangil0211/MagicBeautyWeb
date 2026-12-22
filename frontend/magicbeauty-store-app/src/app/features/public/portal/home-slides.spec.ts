@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { PublicHomeBanner } from '../../../shared/models/home-banner.model';
-import { HOME_SLIDES, HomeSlide, colombiaDate, homeSlideMobileLink, homeSlideSrcset, orderHomeSlides, slideFromBanner } from './home-slides';
+import { HOME_SLIDES, HomeSlide, colombiaDate, homeSlideMobileLink, homeSlideMobileLinks, homeSlideSrcset, orderHomeSlides, slideFromBanner } from './home-slides';
 
 describe('slideFromBanner', () => {
   const banner: PublicHomeBanner = {
@@ -61,6 +61,24 @@ describe('homeSlideMobileLink', () => {
 
   it('leaves informative banners without a link', () => {
     expect(homeSlideMobileLink(base)).toBeNull();
+  });
+});
+
+describe('homeSlideMobileLinks', () => {
+  const base: HomeSlide = { id: 'x', name: 'x', title: 'x', image: '/x.jpg', width: 2172, height: 724, alt: 'x' };
+  const spot = { label: 'Ver catálogo', link: '/catalogo', left: 2, top: 80, width: 15, height: 12 };
+  const digital = { label: 'Ver catálogo digital', link: '/catalogo' };
+  const traditional = { label: 'Ver catálogo tradicional', link: '/catalogos' };
+
+  it('returns up to two phone links, left half first', () => {
+    expect(homeSlideMobileLinks({ ...base, mobileCtas: [digital, traditional] })).toEqual([digital, traditional]);
+    expect(homeSlideMobileLinks({ ...base, mobileCtas: [digital, traditional, { label: 'Pedido', link: '/pedido' }] })).toEqual([digital, traditional]);
+  });
+
+  it('falls back to the whole-image link or the first zone, as a single link', () => {
+    expect(homeSlideMobileLinks({ ...base, link: { label: 'Tienda', link: '/' } })).toEqual([{ label: 'Tienda', link: '/' }]);
+    expect(homeSlideMobileLinks({ ...base, hotspots: [spot, { ...spot, link: '/catalogos' }] })).toEqual([{ label: 'Ver catálogo', link: '/catalogo' }]);
+    expect(homeSlideMobileLinks(base)).toEqual([]);
   });
 });
 
