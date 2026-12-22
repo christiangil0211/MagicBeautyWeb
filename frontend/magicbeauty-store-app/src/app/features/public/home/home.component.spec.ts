@@ -59,17 +59,32 @@ async function render(
 
 const text = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ');
 
-it('links the featured categories to their public catalog page, at most eight', async () => {
+it('links every featured category to its public catalog page, with no limit', async () => {
   const tiles = Array.from({ length: 10 }, (_, i) => ({ id: i, name: 'Cat ' + i, slug: 'cat-' + i, imageUrl: '/c' + i + '.jpg' }));
   const { root } = await render({ tiles });
   const links = Array.from(root.querySelectorAll('.tiles a.tile'));
 
-  expect(links.length).toBe(8);
+  expect(links.length).toBe(10);
+  expect(links[9].textContent).toContain('Cat 9');
   expect(links[0].getAttribute('href')).toBe('/catalogo/categoria/cat-0');
   expect(links[0].querySelector('img')?.getAttribute('loading')).toBe('lazy');
   // El nombre ya está en el enlace: la imagen es decorativa (alt vacío, sin repetir).
   expect(links[0].querySelector('img')?.getAttribute('alt')).toBe('');
   expect(links[0].textContent).toContain('Cat 0');
+});
+
+it('shows the category carousel controls only when the categories do not fit', async () => {
+  const tiles = Array.from({ length: 3 }, (_, i) => ({ id: i, name: 'Cat ' + i, slug: 'cat-' + i, imageUrl: null }));
+  const { root, fixture } = await render({ tiles });
+  const arrows = () => Array.from(root.querySelectorAll('.tiles-carousel__arrow'));
+
+  // Caben: las flechas guardan su lugar pero no se ven.
+  expect(arrows().length).toBe(2);
+  expect(arrows().every(arrow => arrow.classList.contains('tiles-carousel__arrow--idle'))).toBe(true);
+
+  fixture.componentInstance.tilesOverflow.set(true);
+  fixture.detectChanges();
+  expect(arrows().some(arrow => arrow.classList.contains('tiles-carousel__arrow--idle'))).toBe(false);
 });
 
 const fallbackText = (root: HTMLElement, selector: string) => text(root.querySelector(selector + ' app-home-fallback'));

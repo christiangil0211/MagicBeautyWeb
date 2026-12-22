@@ -1,5 +1,15 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, afterNextRender, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  PLATFORM_ID,
+  afterNextRender,
+  afterRenderEffect,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
@@ -22,6 +32,7 @@ import { WHOLESALE_PATH } from '../portal/portal-navigation';
 import { HomePageLoader } from './home-page-loader';
 import { StoreMapComponent } from './store-map.component';
 import { HomeBrandLogosComponent } from './home-brand-logos.component';
+import { HomeCarouselAutoplay } from './home-carousel-autoplay';
 import { HomeFallbackComponent } from './home-fallback.component';
 import { HomeFavoritesComponent } from './home-favorites.component';
 import { HomeCategoryCarouselsComponent } from './home-category-carousels.component';
@@ -29,9 +40,6 @@ import { HOME_API_TIMEOUT_MS, HomeSectionState } from './home-sections';
 import { InstagramPromoComponent } from './instagram/instagram-promo.component';
 import { InstagramReelsComponent } from './instagram/instagram-reels.component';
 import { InstagramStoriesComponent } from './instagram/instagram-stories.component';
-
-/** "Compra por categoría" muestra como máximo una fila de 8. */
-const HOME_CATEGORIES_MAX = 8;
 
 /** Casillas de carga de la sección de categorías (reservan su alto). */
 const CATEGORY_SKELETONS = Array.from({ length: 6 }, (_, index) => index);
@@ -80,9 +88,15 @@ export class HomeComponent {
   /** Las pistas de administración solo se muestran a quien puede administrar. */
   readonly canManageStore = inject(AuthService).canManageStore;
 
+  /** Todas las destacadas, sin tope: las que no caben se recorren en el carrusel. */
   readonly tiles = signal<CategoryTile[]>([]);
-  readonly visibleTiles = computed(() => this.tiles().slice(0, HOME_CATEGORIES_MAX));
   readonly categorySkeletons = CATEGORY_SKELETONS;
+
+  private readonly tilesTrack = viewChild<ElementRef<HTMLElement>>('tilesTrack');
+  /** Avanza solo una categoría cada pocos segundos (ver HomeCarouselAutoplay). */
+  readonly categoryAutoplay = new HomeCarouselAutoplay(() => this.tilesTrack()?.nativeElement);
+  /** Hay más categorías de las que caben: se muestran las flechas y la pausa. */
+  readonly tilesOverflow = signal(false);
 
   /**
    * La sección nunca colapsa: si el API falla, tarda o no hay categorías
@@ -111,6 +125,8 @@ export class HomeComponent {
       return;
     }
 
+    this.watchTilesOverflow();
+
     let categoriesDone!: () => void;
     this.pageLoader.track(new Promise<void>(resolve => (categoriesDone = resolve)));
 
@@ -138,6 +154,31 @@ export class HomeComponent {
 
     // Tras el primer render las secciones hijas (historias) ya registraron lo suyo.
     afterNextRender(() => this.pageLoader.start());
+  }
+
+  /**
+   * Las flechas y la pausa solo aparecen si las categorías no caben. Se vuelve a
+   * medir cuando cambia el ancho del carril (ventana, llegada de las categorías).
+   */
+  private watchTilesOverflow(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      const track = this.tilesTrack()?.nativeElement;
+      this.tilesOverflow.set(!!track && track.scrollWidth > track.clientWidth + 4);
+    });
+    inject(DestroyRef).onDestroy(() => observer.disconnect());
+
+    afterRenderEffect(() => {
+      // El carril solo existe con las categorías listas: se observa al aparecer
+      // y se vuelve a medir si cambian.
+      this.tiles();
+      const track = this.tilesTrack()?.nativeElement;
+      observer.disconnect();
+      if (!track) return;
+      observer.observe(track);
+      Array.from(track.children).forEach(child => observer.observe(child));
+    });
   }
 
   categoryPath(slug: string): string {
