@@ -79,8 +79,11 @@ export interface BannerStatus {
 }
 
 export const MAX_HOTSPOTS = 4;
-/** En celular toda la imagen es un solo enlace: el primero de mobileCtas. */
-export const MAX_MOBILE_CTAS = 1;
+/**
+ * Enlaces en celular (igual que MaxMobileCtas del API): con uno, toda la imagen
+ * lleva a él; con dos, el primero es la mitad izquierda y el segundo la derecha.
+ */
+export const MAX_MOBILE_CTAS = 2;
 
 /** Ruta interna, igual que el API: "/" y nunca "//" (otro sitio). */
 export const INTERNAL_PATH = /^\/(?![/\\])[A-Za-z0-9\-._~/?#=&%+]*$/;
@@ -579,6 +582,12 @@ export class AdminHomeBannersComponent {
 
   removeHotspot(index: number): void {
     this.hotspots.removeAt(index);
+  }
+
+  /** Nombre de cada enlace de celular: con dos, cuál mitad de la imagen lleva a él. */
+  mobileCtaName(index: number): string {
+    if (this.mobileCtas.length < 2) return 'Enlace en celular';
+    return index === 0 ? 'Enlace de la mitad izquierda' : 'Enlace de la mitad derecha';
   }
 
   addMobileCta(): void {

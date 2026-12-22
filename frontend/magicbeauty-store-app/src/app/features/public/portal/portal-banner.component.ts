@@ -24,7 +24,7 @@ import {
   HOME_SLIDE_MOBILE_QUERY,
   HOME_SLIDE_SIZES,
   HomeSlide,
-  homeSlideMobileLink,
+  homeSlideMobileLinks,
   homeSlideSrcset,
   orderHomeSlides
 } from './home-slides';
@@ -34,6 +34,16 @@ import { scrollBelowHeader } from '../../../shared/utils/scroll-below-header';
 /** Páginas de una categoría: /categoria/:slug (tienda) y /catalogo/categoria/:slug (portal). */
 export function isCategoryPath(path: string): boolean {
   return /^\/(catalogo\/)?categoria\/[^/]+\/?$/.test(path);
+}
+
+/** Catálogo digital (/catalogo) y tradicional (/catalogos), sin el detalle de un producto. */
+export function isCatalogPath(path: string): boolean {
+  return /^\/catalogos?\/?$/.test(path);
+}
+
+/** Al llegar a estas páginas desde otra, se baja hasta su título (bajo el carrusel). */
+export function scrollsToHeading(path: string): boolean {
+  return isCategoryPath(path) || isCatalogPath(path);
 }
 
 /**
@@ -83,7 +93,7 @@ export class PortalBannerComponent {
   readonly current = computed(() => this.slides()[Math.min(this.activeSlide(), this.slides().length - 1)]);
   readonly sizes = HOME_SLIDE_SIZES;
   readonly srcset = homeSlideSrcset;
-  readonly mobileLink = homeSlideMobileLink;
+  readonly mobileLinks = homeSlideMobileLinks;
   /** Hasta dónde se usa la imagen cuadrada (igual que el @media del SCSS). */
   readonly mobileQuery = HOME_SLIDE_MOBILE_QUERY;
   /** En celular el escenario es cuadrado si algún banner trae imagen para celular. */
@@ -107,9 +117,10 @@ export class PortalBannerComponent {
     const store = inject(HomeBannerStore);
     const injector = inject(Injector);
 
-    // Al elegir una categoría (menú, filtros o un enlace) la página baja hasta su
-    // título: con el carrusel arriba, si no, parecía que el clic no había hecho nada.
-    // No aplica a la primera carga ni a cambios de orden o página en la misma categoría.
+    // Al elegir una categoría o un catálogo (pestañas, menú, filtros o un enlace) la
+    // página baja hasta su título: con el carrusel arriba, si no, parecía que el clic
+    // no había hecho nada. No aplica a la primera carga ni a cambios de búsqueda,
+    // orden o página dentro de la misma página.
     let previousPath: string | null = null;
     inject(Router)
       .events.pipe(
@@ -120,7 +131,7 @@ export class PortalBannerComponent {
         const path = event.urlAfterRedirects.split(/[?#]/)[0];
         const changed = path !== previousPath;
         previousPath = path;
-        if (event.id > 1 && changed && isCategoryPath(path) && !this.preview()) {
+        if (event.id > 1 && changed && scrollsToHeading(path) && !this.preview()) {
           afterNextRender(() => this.scrollToHeading(), { injector });
         }
       });

@@ -39,8 +39,9 @@ export interface HomeSlide {
   /** Aviso bajo la imagen (solo en pantallas grandes): parte destacada + resto. */
   note?: { strong: string; text: string };
   /**
-   * Enlaces para celular. En el celular toda la imagen es un solo enlace: el
-   * primero de estos (o, si no hay, el del banner o su primera zona).
+   * Enlaces para celular (hasta 2). Con uno, toda la imagen lleva a él; con dos,
+   * la mitad izquierda al primero y la derecha al segundo. Sin ninguno, el del
+   * banner o su primera zona.
    */
   mobileCtas?: readonly HomeSlideLink[];
   /**
@@ -107,9 +108,23 @@ export function slideFromBanner(banner: PublicHomeBanner): HomeSlide {
   };
 }
 
-/** A dónde lleva el banner al tocarlo en el celular; null si solo informa. */
+/** Cuántos enlaces admite un banner en celular (igual que MaxMobileCtas del API). */
+export const HOME_SLIDE_MAX_MOBILE_LINKS = 2;
+
+/**
+ * A dónde lleva el banner al tocarlo en el celular, de izquierda a derecha: hasta
+ * dos de sus enlaces para celular o, si no tiene, el del banner o su primera zona.
+ * Vacío si solo informa.
+ */
+export function homeSlideMobileLinks(slide: HomeSlide): HomeSlideLink[] {
+  if (slide.mobileCtas?.length) return slide.mobileCtas.slice(0, HOME_SLIDE_MAX_MOBILE_LINKS);
+  const fallback = slide.link ?? slide.hotspots?.[0];
+  return fallback ? [{ label: fallback.label, link: fallback.link }] : [];
+}
+
+/** El primer enlace de celular (la mitad izquierda, o toda la imagen); null si solo informa. */
 export function homeSlideMobileLink(slide: HomeSlide): HomeSlideLink | null {
-  return slide.mobileCtas?.[0] ?? slide.link ?? slide.hotspots?.[0] ?? null;
+  return homeSlideMobileLinks(slide)[0] ?? null;
 }
 
 /** Fecha de hoy en Colombia (`AAAA-MM-DD`), la que rige las temporadas. */
