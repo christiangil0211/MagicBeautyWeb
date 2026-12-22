@@ -105,7 +105,7 @@ it('shows four image banners chosen with dots, plus previous, next and pause con
   }
 });
 
-it('keeps both catalog links on the wholesale banner and adds them as real buttons for mobile', async () => {
+it('keeps both catalog links on the wholesale banner and makes the whole image one link for mobile', async () => {
   const harness = await setup();
   await harness.navigateByUrl('/');
   const root = harness.fixture.nativeElement as HTMLElement;
@@ -116,7 +116,9 @@ it('keeps both catalog links on the wholesale banner and adds them as real butto
     ['Ver catálogo digital', '/catalogo'],
     ['Ver catálogo tradicional', '/catalogos']
   ]);
-  expect(Array.from(root.querySelectorAll('.home-slide__details.is-active .home-slide__cta')).map(link => link.getAttribute('href'))).toEqual(['/catalogo', '/catalogos']);
+  // En celular, un solo enlace sobre toda la imagen (las zonas se ocultan por CSS) y nada debajo.
+  expect(root.querySelector('.home-slide__tap')?.getAttribute('href')).toBe('/catalogo');
+  expect(root.querySelectorAll('.home-slide__details a').length).toBe(0);
   expect(root.querySelector('.home-slide__title')?.textContent).toBe('Tu belleza, también en grandes cantidades');
 });
 
@@ -270,5 +272,6 @@ it('keeps every banner text in the page so changing banner does not move the con
   dot(root, 'catálogos').click();
   harness.fixture.detectChanges();
   expect(root.querySelectorAll('.home-details .home-slide__details').length).toBe(4);
-  expect(root.querySelector('.home-slide__details.is-active .home-slide__cta')?.getAttribute('href')).toBe('/catalogo');
+  // Bajo el carrusel no hay botones que aparezcan o desaparezcan al rotar.
+  expect(root.querySelectorAll('.home-details a').length).toBe(0);
 });

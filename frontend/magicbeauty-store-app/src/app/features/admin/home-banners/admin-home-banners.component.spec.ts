@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 
 import { HomeBannerService } from '../../../core/services/home-banner.service';
 import { HomeBanner } from '../../../shared/models/home-banner.model';
 import { HOME_SLIDES } from '../../public/portal/home-slides';
 import { AdminHomeBannersComponent, INTERNAL_PATH, bannerStatus } from './admin-home-banners.component';
-import { bannerImageProblem } from './banner-image';
+import { bannerImageProblem, bannerMobileImageProblem } from './banner-image';
 import { buildBannerPrompt } from './banner-prompt';
 
 const banner = (id: number, changes: Partial<HomeBanner> = {}): HomeBanner => ({
@@ -19,6 +20,9 @@ const banner = (id: number, changes: Partial<HomeBanner> = {}): HomeBanner => ({
   imageHeight: 724,
   imageUrl768: null,
   imageUrl1280: null,
+  mobileImageUrl: null,
+  mobileImageWidth: 0,
+  mobileImageHeight: 0,
   link: null,
   hotspots: [],
   mobileCtas: [],
@@ -73,6 +77,20 @@ describe('bannerImageProblem', () => {
   });
 });
 
+describe('bannerMobileImageProblem', () => {
+  it('accepts square images like the API', () => {
+    expect(bannerMobileImageProblem('image/webp', 200_000, 1080, 1080)).toBeNull();
+    expect(bannerMobileImageProblem('image/jpeg', 200_000, 720, 718)).toBeNull();
+  });
+
+  it('explains what is wrong', () => {
+    expect(bannerMobileImageProblem('image/gif', 1, 1080, 1080)).toContain('JPG, PNG o WebP');
+    expect(bannerMobileImageProblem('image/jpeg', 200_000, 2172, 724)).toContain('cuadrada');
+    expect(bannerMobileImageProblem('image/jpeg', 200_000, 500, 500)).toContain('entre 720 y 2160');
+    expect(bannerMobileImageProblem('image/png', 3 * 1024 * 1024, 1080, 1080)).toContain('2 MB');
+  });
+});
+
 describe('buildBannerPrompt', () => {
   const base = {
     mode: 'full' as const,
@@ -105,6 +123,35 @@ describe('buildBannerPrompt', () => {
     expect(prompt).not.toContain('Ver regalos');
   });
 
+  it('only asks for the wide image without the phone version', () => {
+    const prompt = buildBannerPrompt(base);
+
+    expect(prompt).not.toContain('1080 × 1080');
+    expect(prompt).not.toContain('IMAGEN 2');
+  });
+
+  it('asks for both images of the same banner in one prompt, with the texts written once', () => {
+    const prompt = buildBannerPrompt({ ...base, includeMobile: true });
+
+    expect(prompt).toContain('Crea DOS imágenes del mismo banner');
+    expect(prompt).toContain('IMAGEN 1: HORIZONTAL');
+    expect(prompt).toContain('2172 × 724 píxeles');
+    expect(prompt).toContain('IMAGEN 2: CUADRADA');
+    expect(prompt).toContain('1080 × 1080 píxeles');
+    expect(prompt).toContain('al menos 110 px');
+    expect(prompt).toContain('Solo un botón: "Ver regalos"');
+    expect(prompt.match(/Titular:/g)?.length).toBe(1);
+  });
+
+  it('keeps both images free of text in background mode', () => {
+    const prompt = buildBannerPrompt({ ...base, mode: 'background', includeMobile: true });
+
+    expect(prompt).toContain('NO incluyas ningún texto, letra, número, botón ni logo en ninguna de las dos imágenes');
+    expect(prompt).toContain('mitad superior como espacio limpio');
+    expect(prompt).not.toContain('Titular:');
+    expect(prompt).not.toContain('Solo un botón');
+  });
+
   it('skips empty optional parts', () => {
     const prompt = buildBannerPrompt({ ...base, subtitle: ' ', buttons: ['', ''], extra: '' });
 
@@ -121,6 +168,8 @@ function setup(banners: HomeBanner[] = [banner(1), banner(2, { isActive: false, 
     update: vi.fn(),
     delete: vi.fn(),
     uploadImage: vi.fn(),
+    uploadMobileImage: vi.fn(),
+    deleteMobileImage: vi.fn(),
     reorder: vi.fn(),
     getVisible: vi.fn().mockReturnValue(of([]))
   };
@@ -175,6 +224,36 @@ it('asks for the zones when the banner links by zones', () => {
   expect(component.formProblem()).toBeNull();
 });
 
+it('shows the square image in the phone preview and removes it on save', () => {
+  const withMobile = banner(1, { mobileImageUrl: 'https://blob/home-banners/1/m-mobile.webp', mobileImageWidth: 1080, mobileImageHeight: 1080 });
+  const { component, service } = setup([withMobile, banner(3)]);
+
+  component.select(component.banners()[0]);
+  expect(component.draftSlide()?.mobileImage?.url).toBe('https://blob/home-banners/1/m-mobile.webp');
+
+  component.dropMobileImage();
+  expect(component.editorMobileImage()).toBeNull();
+  expect(component.draftSlide()?.mobileImage).toBeUndefined();
+
+  service.update.mockReturnValueOnce(of(withMobile));
+  service.deleteMobileImage.mockReturnValueOnce(of(banner(1)));
+  component.save();
+
+  expect(service.deleteMobileImage).toHaveBeenCalledWith(1);
+  expect(service.uploadMobileImage).not.toHaveBeenCalled();
+});
+
+it('warns when other banners have a phone image and this one does not', () => {
+  const withMobile = banner(1, { mobileImageUrl: 'https://blob/home-banners/1/m-mobile.webp', mobileImageWidth: 1080, mobileImageHeight: 1080 });
+  const { component } = setup([withMobile, banner(3)]);
+
+  component.select(component.banners()[1]);
+  expect(component.mobileImageMissing()).toBe(true);
+
+  component.select(component.banners()[0]);
+  expect(component.mobileImageMissing()).toBe(false);
+});
+
 it('saves the new order and restores it if the API fails', () => {
   const { component, service } = setup();
   const reordered = [banner(3), banner(1), banner(2, { isActive: false, isVisibleToday: false })];
@@ -187,6 +266,30 @@ it('saves the new order and restores it if the API fails', () => {
   service.reorder.mockReturnValueOnce(throwError(() => new Error('down')));
   component.move(0, 1);
   expect(component.banners().map(item => item.id)).toEqual([3, 1, 2]);
+});
+
+it('includes the phone version by default and asks before removing it', () => {
+  const { component, fixture } = setup();
+  const confirmation = fixture.debugElement.injector.get(ConfirmationService);
+  const confirm = vi.spyOn(confirmation, 'confirm');
+
+  component.openPrompt();
+  expect(component.promptForm.controls.includeMobile.value).toBe(true);
+  expect(component.prompt()).toContain('IMAGEN 2: CUADRADA');
+
+  // Al desmarcar, sigue incluida hasta que se confirme.
+  component.promptForm.controls.includeMobile.setValue(false);
+  component.onIncludeMobileChange(false);
+  expect(component.promptForm.controls.includeMobile.value).toBe(true);
+  expect(confirm.mock.calls[0][0].message).toBe('Se quitará del prompt la parte de la versión para celular. ¿Desea continuar?');
+
+  confirm.mock.calls[0][0].accept?.();
+  expect(component.promptForm.controls.includeMobile.value).toBe(false);
+  expect(component.prompt()).not.toContain('IMAGEN 2');
+
+  // Desde la sección de celular vuelve a incluirla.
+  component.openPrompt(true);
+  expect(component.promptForm.controls.includeMobile.value).toBe(true);
 });
 
 it('prefills the AI prompt with the banner texts', () => {

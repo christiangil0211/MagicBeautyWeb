@@ -13,6 +13,7 @@ import {
   viewChild
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -20,8 +21,10 @@ import { HomeBannerStore } from './home-banner-store';
 import {
   HOME_SLIDES,
   HOME_SLIDE_INTERVAL_MS,
+  HOME_SLIDE_MOBILE_QUERY,
   HOME_SLIDE_SIZES,
   HomeSlide,
+  homeSlideMobileLink,
   homeSlideSrcset,
   orderHomeSlides
 } from './home-slides';
@@ -50,7 +53,7 @@ export function isCategoryPath(path: string): boolean {
  */
 @Component({
   selector: 'app-portal-banner',
-  imports: [RouterLink],
+  imports: [RouterLink, NgTemplateOutlet],
   templateUrl: './portal-banner.component.html',
   styleUrl: './portal-banner.component.scss'
 })
@@ -80,6 +83,11 @@ export class PortalBannerComponent {
   readonly current = computed(() => this.slides()[Math.min(this.activeSlide(), this.slides().length - 1)]);
   readonly sizes = HOME_SLIDE_SIZES;
   readonly srcset = homeSlideSrcset;
+  readonly mobileLink = homeSlideMobileLink;
+  /** Hasta dónde se usa la imagen cuadrada (igual que el @media del SCSS). */
+  readonly mobileQuery = HOME_SLIDE_MOBILE_QUERY;
+  /** En celular el escenario es cuadrado si algún banner trae imagen para celular. */
+  readonly squareOnMobile = computed(() => this.slides().some(slide => !!slide.mobileImage));
 
   readonly bannerHovered = signal(false);
   /** Solo pausa el foco con teclado: un clic en un control no debe detener la rotación. */
@@ -172,10 +180,16 @@ export class PortalBannerComponent {
    * cambio no muestre un hueco.
    */
   private preload(slides: readonly HomeSlide[]): void {
+    const mobile = window.matchMedia?.(HOME_SLIDE_MOBILE_QUERY).matches ?? false;
+
     slides
       .filter(slide => slide.id !== this.current()?.id && slide.image)
       .forEach(slide => {
         const image = new Image();
+        if (mobile && slide.mobileImage) {
+          image.src = slide.mobileImage.url;
+          return;
+        }
         image.sizes = HOME_SLIDE_SIZES;
         image.srcset = homeSlideSrcset(slide);
         image.src = slide.image;

@@ -37,7 +37,7 @@
             Ningún banner se ve hoy: la tienda muestra los banners de respaldo del código.
           } @else if (draftHiddenToday()) {
             Incluye el banner que estás editando para que lo revises, aunque hoy no se vea en la tienda.
-          } @else if (pendingImage() || form.dirty) {
+          } @else if (pendingImage() || pendingMobileImage() || removeMobileImage() || form.dirty) {
             Incluye tus cambios sin guardar.
           } @else {
             Así se ve hoy en la tienda (fecha de Colombia).
@@ -165,8 +165,8 @@
               <input id="banner-image" class="visually-hidden" type="file" [accept]="imageAccept" [disabled]="saving() || preparingImage()" (change)="selectImage($event)" />
               <p-button label="Generar con IA" icon="pi pi-sparkles" severity="secondary" [text]="true" size="small" (onClick)="openPrompt()" />
               <small class="hint">
-                JPG, PNG o WebP, 3 veces más ancha que alta: ideal <strong>2172 × 724 px</strong>, máximo 3 MB. El texto va dibujado en la imagen,
-                a la izquierda, grande (se verá en celulares). Deja libre la franja inferior central: allí van los controles.
+                JPG, PNG o WebP, 3 veces más ancha que alta: ideal <strong>2172 × 724 px</strong>, máximo 3 MB. Es la de computador y tableta;
+                el texto va dibujado en la imagen, a la izquierda. Deja libre la franja inferior central: allí van los controles.
               </small>
             </div>
           </div>
@@ -258,48 +258,86 @@
         <!-- Celular -->
         <div class="section">
           <h3>En celular</h3>
-          <small class="hint">En el celular la imagen queda pequeña: debajo se muestran botones reales (máximo 2) y el aviso.</small>
+          <small class="hint">
+            La imagen 3:1 queda muy pequeña en un celular y su texto no se alcanza a leer. Sube una versión
+            <strong>cuadrada de 1080 × 1080 px</strong> con el mismo mensaje y el texto grande: es la que verá el celular.
+          </small>
 
+          <div class="image-field">
+            @if (editorMobileImage(); as mobile) {
+              <div class="phone" aria-label="Así se ve en un celular">
+                <img [src]="mobile.url" [width]="mobile.width" [height]="mobile.height" alt="" />
+                <div class="phone__dots" aria-hidden="true"><span class="is-active"></span><span></span><span></span></div>
+              </div>
+              <small class="hint">{{ mobile.width }} × {{ mobile.height }} px@if (pendingMobileImage(); as pending) { · {{ pending.name }} · se sube al guardar}</small>
+            } @else {
+              <div class="image-field__empty image-field__empty--square">
+                <i class="pi pi-mobile" aria-hidden="true"></i>
+                <span>
+                  @if (removeMobileImage()) {
+                    Se quitará al guardar. El celular mostrará la imagen 3:1.
+                  } @else {
+                    Sin imagen para celular: el celular muestra la imagen 3:1.
+                  }
+                </span>
+              </div>
+            }
+            @if (mobileImageMissing()) {
+              <small class="hint hint--warn">
+                <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+                Otros banners ya tienen imagen para celular: sin la suya, este se verá pequeño sobre un fondo difuminado.
+              </small>
+            }
+
+            <div class="image-field__actions">
+              <label class="upload-button" for="banner-mobile-image" [class.upload-button--busy]="preparingImage()">
+                <i class="pi" [class.pi-upload]="!preparingImage()" [class.pi-spin]="preparingImage()" [class.pi-spinner]="preparingImage()" aria-hidden="true"></i>
+                {{ editorMobileImage() ? 'Reemplazar imagen para celular' : 'Subir imagen para celular' }}
+              </label>
+              <input id="banner-mobile-image" class="visually-hidden" type="file" [accept]="imageAccept" [disabled]="saving() || preparingImage()" (change)="selectMobileImage($event)" />
+              @if (editorMobileImage()) {
+                <p-button label="Quitar" icon="pi pi-trash" severity="danger" [text]="true" size="small" [disabled]="saving()" (onClick)="dropMobileImage()" />
+              }
+              <p-button label="Generar con IA" icon="pi pi-sparkles" severity="secondary" [text]="true" size="small" (onClick)="openPrompt(true)" />
+              <small class="hint">JPG, PNG o WebP cuadrada, ideal <strong>1080 × 1080 px</strong>. Se reduce a 1080 px antes de subirla.</small>
+            </div>
+          </div>
+
+          <h4>Al tocarla en el celular</h4>
+          <small class="hint">En el celular toda la imagen es un solo enlace (los botones dibujados quedarían diminutos). Si lo dejas vacío, usa el enlace del banner o su primera zona.</small>
           <div class="rows" formArrayName="mobileCtas">
             @for (cta of mobileCtas.controls; track cta; let c = $index) {
               <div class="row-inline" [formGroupName]="c">
-                <input pInputText formControlName="label" maxlength="80" placeholder="Texto del botón" [attr.aria-label]="'Texto del botón ' + (c + 1)" />
-                <input pInputText formControlName="link" list="banner-store-paths" placeholder="/catalogo" [attr.aria-label]="'Página del botón ' + (c + 1)" />
-                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" [attr.aria-label]="'Quitar el botón ' + (c + 1)" (onClick)="removeMobileCta(c)" />
+                <input pInputText formControlName="label" maxlength="80" placeholder="Descripción del enlace" aria-label="Descripción del enlace en celular" />
+                <input pInputText formControlName="link" list="banner-store-paths" placeholder="/catalogo" aria-label="Página del enlace en celular" />
+                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" aria-label="Quitar el enlace en celular" (onClick)="removeMobileCta(c)" />
               </div>
             }
           </div>
-          <div class="zone-actions">
-            <p-button label="Agregar botón" icon="pi pi-plus" severity="secondary" [text]="true" size="small" [disabled]="mobileCtas.length >= maxMobileCtas" (onClick)="addMobileCta()" />
-            @if (form.controls.linkMode.value !== 'none') {
-              <p-button label="Copiar de los enlaces" icon="pi pi-copy" severity="secondary" [text]="true" size="small" (onClick)="copyLinksToMobile()" />
-            }
-          </div>
+          @if (mobileCtas.length < maxMobileCtas) {
+            <div class="zone-actions">
+              <p-button label="Usar otra página en celular" icon="pi pi-plus" severity="secondary" [text]="true" size="small" (onClick)="addMobileCta()" />
+              @if (form.controls.linkMode.value !== 'none') {
+                <p-button label="Copiar del enlace" icon="pi pi-copy" severity="secondary" [text]="true" size="small" (onClick)="copyLinksToMobile()" />
+              }
+            </div>
+          }
+        </div>
 
+        <!-- Aviso (pantallas grandes) -->
+        <div class="section">
+          <h3>Aviso bajo la imagen</h3>
+          <small class="hint">Solo en computador y tableta. En el celular no se muestra, para que nada cambie bajo el carrusel.</small>
           <div class="grid">
             <div class="field">
-              <label for="banner-note-strong">Aviso: parte destacada (opcional)</label>
+              <label for="banner-note-strong">Parte destacada (opcional)</label>
               <input pInputText id="banner-note-strong" formControlName="noteHighlight" maxlength="60" placeholder="Ej: Calendario Magic Beauty:" />
             </div>
             <div class="field">
-              <label for="banner-note">Aviso: resto del texto (opcional)</label>
+              <label for="banner-note">Resto del texto (opcional)</label>
               <input pInputText id="banner-note" formControlName="noteText" maxlength="200" placeholder="Ej: arma el tuyo a tu medida." />
             </div>
           </div>
-
-          @if (draftSlide(); as slide) {
-            <div class="phone" aria-label="Así se ve en un celular">
-              <img [src]="slide.image" alt="" />
-              <div class="phone__details">
-                @if (slide.note) {
-                  <p><strong>{{ slide.note.strong }}</strong> {{ slide.note.text }}</p>
-                }
-                @for (cta of slide.mobileCtas ?? []; track $index; let firstCta = $first) {
-                  <span class="phone__cta" [class.phone__cta--outline]="!firstCta">{{ cta.label }} <i class="pi pi-angle-right" aria-hidden="true"></i></span>
-                }
-              </div>
-            </div>
-          }
         </div>
 
         <!-- Visibilidad -->
@@ -344,6 +382,14 @@
 <p-dialog [visible]="promptOpen()" (visibleChange)="promptOpen.set($event)" [modal]="true" [dismissableMask]="true" [style]="{ width: 'min(64rem, 96vw)' }" header="Generar la imagen con IA">
   <div class="prompt">
     <form class="prompt__form" [formGroup]="promptForm">
+      <label class="include-mobile">
+        <p-checkbox formControlName="includeMobile" [binary]="true" inputId="prompt-include-mobile" (onChange)="onIncludeMobileChange($event.checked)" />
+        <span>
+          <strong>Incluir versión para celular</strong>
+          <small>El mismo prompt pide también la imagen cuadrada de 1080 × 1080, con los mismos textos y el texto más grande.</small>
+        </span>
+      </label>
+
       <p-selectbutton [options]="promptModes" formControlName="mode" optionLabel="label" optionValue="value" [allowEmpty]="false" aria-label="Qué debe generar la IA" />
       <small class="hint">
         @if (promptForm.controls.mode.value === 'full') {
@@ -385,6 +431,9 @@
             <input pInputText id="prompt-button2" formControlName="button2" placeholder="Ej: Cotiza el tuyo" />
           </div>
         </div>
+        @if (promptForm.controls.includeMobile.value) {
+          <small class="hint">En la versión para celular solo va el botón 1: allí toda la imagen es un solo enlace.</small>
+        }
       }
 
       <div class="field">
@@ -398,12 +447,22 @@
       <textarea id="prompt-text" class="prompt__text" readonly [value]="prompt()"></textarea>
       <div class="zone-actions">
         <p-button label="Copiar prompt" icon="pi pi-copy" size="small" (onClick)="copyPrompt()" />
-        <p-button label="Descargar plantilla 2172 × 724" icon="pi pi-download" severity="secondary" [outlined]="true" size="small" (onClick)="downloadGuide()" />
+        <p-button label="Plantilla 2172 × 724" icon="pi pi-download" severity="secondary" [outlined]="true" size="small" (onClick)="downloadGuide('wide')" />
+        @if (promptForm.controls.includeMobile.value) {
+          <p-button label="Plantilla celular 1080 × 1080" icon="pi pi-download" severity="secondary" [outlined]="true" size="small" (onClick)="downloadGuide('square')" />
+        }
       </div>
       <ol class="prompt__steps">
-        <li>Pega el prompt en tu IA de imágenes (ChatGPT, Gemini, Copilot, Canva IA…). Si acepta imágenes, adjunta también la plantilla.</li>
-        <li>Si la imagen no sale en 3:1, recórtala o ajústala a <strong>2172 × 724 px</strong> (en Canva: «Tamaño personalizado»).</li>
-        <li>Súbela aquí, marca las zonas sobre sus botones y escribe el texto alternativo con todo lo que dice.</li>
+        <li>Pega el prompt en tu IA de imágenes (ChatGPT, Gemini, Copilot, Canva IA…). Si acepta imágenes, adjunta también {{ promptForm.controls.includeMobile.value ? 'las plantillas' : 'la plantilla' }}.</li>
+        <li>
+          Si no sale en la medida, recórtala o ajústala a <strong>2172 × 724 px</strong>
+          @if (promptForm.controls.includeMobile.value) { y la de celular a <strong>1080 × 1080 px</strong> }
+          (en Canva: «Tamaño personalizado»).
+        </li>
+        <li>
+          Sube la horizontal en «Imagen», marca las zonas sobre sus botones y escribe el texto alternativo con todo lo que dice.
+          @if (promptForm.controls.includeMobile.value) { Sube la cuadrada en «En celular». }
+        </li>
       </ol>
     </div>
   </div>

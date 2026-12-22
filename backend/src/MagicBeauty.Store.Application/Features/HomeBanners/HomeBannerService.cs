@@ -107,7 +107,8 @@ public sealed partial class HomeBannerService(
         var format768 = buffer768 is null ? null : BannerImageRules.ValidateVariant(Span(buffer768), 768).Format;
         var format1280 = buffer1280 is null ? null : BannerImageRules.ValidateVariant(Span(buffer1280), 1280).Format;
 
-        var previous = ImagesOf(banner);
+        // La imagen para celular no se toca: tiene su propio endpoint.
+        var previous = DesktopImagesOf(banner);
         var previousState = (banner.ImageUrl, banner.ImageWidth, banner.ImageHeight, banner.ImageUrl768, banner.ImageUrl1280, banner.UpdatedAt);
         var key = $"home-banners/{id}/{Guid.NewGuid():N}";
         var saved = new List<string>();
@@ -145,6 +146,59 @@ public sealed partial class HomeBannerService(
         }
 
         await CleanupAsync(previous);
+
+        return MapToDto(banner, Today());
+    }
+
+    public async Task<HomeBannerDto> UploadMobileImageAsync(int id, BannerImageUpload image, CancellationToken cancellationToken)
+    {
+        var banner = await RequireAsync(id, cancellationToken);
+
+        using var buffer = await ReadBoundedAsync(image, BannerImageRules.MaxMobileBytes, "La imagen para celular", "2 MB", cancellationToken);
+        var mobileImage = BannerImageRules.ValidateMobile(Span(buffer));
+
+        var previous = banner.MobileImageUrl;
+        var previousState = (banner.MobileImageUrl, banner.MobileImageWidth, banner.MobileImageHeight, banner.UpdatedAt);
+        string? saved = null;
+
+        try
+        {
+            saved = await SaveAsync($"home-banners/{id}/{Guid.NewGuid():N}-mobile{mobileImage.Format.Extension}", buffer, mobileImage.Format, cancellationToken);
+            banner.MobileImageUrl = saved;
+            banner.MobileImageWidth = mobileImage.Width;
+            banner.MobileImageHeight = mobileImage.Height;
+            banner.UpdatedAt = DateTime.UtcNow;
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            (banner.MobileImageUrl, banner.MobileImageWidth, banner.MobileImageHeight, banner.UpdatedAt) = previousState;
+            await CleanupAsync(saved is null ? [] : [saved]);
+            throw;
+        }
+
+        await CleanupAsync(previous is null ? [] : [previous]);
+
+        return MapToDto(banner, Today());
+    }
+
+    public async Task<HomeBannerDto> DeleteMobileImageAsync(int id, CancellationToken cancellationToken)
+    {
+        var banner = await RequireAsync(id, cancellationToken);
+        var previous = banner.MobileImageUrl;
+
+        if (previous is null)
+        {
+            return MapToDto(banner, Today());
+        }
+
+        banner.MobileImageUrl = null;
+        banner.MobileImageWidth = 0;
+        banner.MobileImageHeight = 0;
+        banner.UpdatedAt = DateTime.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+
+        await CleanupAsync([previous]);
 
         return MapToDto(banner, Today());
     }
@@ -341,8 +395,11 @@ public sealed partial class HomeBannerService(
     private async Task<Banner> RequireAsync(int id, CancellationToken cancellationToken) =>
         await repository.GetByIdAsync(id, cancellationToken) ?? throw new KeyNotFoundException("El banner no existe.");
 
-    private static List<string> ImagesOf(Banner banner) =>
+    private static List<string> DesktopImagesOf(Banner banner) =>
         new[] { banner.ImageUrl, banner.ImageUrl768, banner.ImageUrl1280 }.OfType<string>().ToList();
+
+    private static List<string> ImagesOf(Banner banner) =>
+        new[] { banner.ImageUrl, banner.ImageUrl768, banner.ImageUrl1280, banner.MobileImageUrl }.OfType<string>().ToList();
 
     /// <summary>
     /// Borra archivos que ya no usa nadie. Las rutas propias de la tienda
@@ -387,6 +444,9 @@ public sealed partial class HomeBannerService(
         dto.ImageHeight = banner.ImageHeight;
         dto.ImageUrl768 = banner.ImageUrl768;
         dto.ImageUrl1280 = banner.ImageUrl1280;
+        dto.MobileImageUrl = banner.MobileImageUrl;
+        dto.MobileImageWidth = banner.MobileImageWidth;
+        dto.MobileImageHeight = banner.MobileImageHeight;
         dto.Link = banner.LinkUrl is null ? null : new HomeBannerLinkDto { Label = banner.LinkLabel ?? banner.Title, Link = banner.LinkUrl };
         dto.Hotspots = Deserialize<HomeBannerHotspotDto>(banner.HotspotsJson);
         dto.MobileCtas = Deserialize<HomeBannerLinkDto>(banner.MobileCtasJson);

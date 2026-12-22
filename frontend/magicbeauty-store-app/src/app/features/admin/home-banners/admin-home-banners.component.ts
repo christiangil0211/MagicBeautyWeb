@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -24,8 +25,23 @@ import { HomeBanner, HomeBannerHotspot, HomeBannerLink, SaveHomeBannerRequest } 
 import { HomeBannerStore } from '../../public/portal/home-banner-store';
 import { HOME_SLIDES, HomeSlide, colombiaDate, slideFromBanner } from '../../public/portal/home-slides';
 import { PortalBannerComponent } from '../../public/portal/portal-banner.component';
-import { BANNER_IMAGE_ACCEPT, BANNER_IMAGE_MAX_BYTES, BANNER_IMAGE_TYPES, bannerImageProblem, prepareBannerImage } from './banner-image';
-import { BANNER_PROMPT_STYLES, BannerPromptMode, buildBannerPrompt, drawBannerGuide } from './banner-prompt';
+import {
+  BANNER_IMAGE_ACCEPT,
+  BANNER_IMAGE_MAX_BYTES,
+  BANNER_IMAGE_TYPES,
+  bannerImageProblem,
+  bannerMobileImageProblem,
+  prepareBannerImage,
+  prepareMobileImage
+} from './banner-image';
+import {
+  BANNER_PROMPT_STYLES,
+  BannerGuideFormat,
+  BannerPromptMode,
+  bannerGuideFileName,
+  buildBannerPrompt,
+  drawBannerGuide
+} from './banner-prompt';
 
 type LinkMode = 'none' | 'whole' | 'zones';
 
@@ -48,13 +64,23 @@ interface PendingImage {
   image1280?: Blob;
 }
 
+/** Imagen para celular elegida y aún sin subir. */
+interface PendingMobileImage {
+  name: string;
+  file: Blob;
+  url: string;
+  width: number;
+  height: number;
+}
+
 export interface BannerStatus {
   label: string;
   severity: 'success' | 'info' | 'warn' | 'secondary' | 'danger';
 }
 
 export const MAX_HOTSPOTS = 4;
-export const MAX_MOBILE_CTAS = 2;
+/** En celular toda la imagen es un solo enlace: el primero de mobileCtas. */
+export const MAX_MOBILE_CTAS = 1;
 
 /** Ruta interna, igual que el API: "/" y nunca "//" (otro sitio). */
 export const INTERNAL_PATH = /^\/(?![/\\])[A-Za-z0-9\-._~/?#=&%+]*$/;
@@ -93,6 +119,7 @@ const round = (value: number) => Math.round(value * 10) / 10;
     CdkDrag,
     CdkDragHandle,
     ButtonModule,
+    CheckboxModule,
     InputTextModule,
     InputNumberModule,
     TextareaModule,
@@ -141,6 +168,9 @@ export class AdminHomeBannersComponent {
   readonly creating = signal(false);
 
   readonly pendingImage = signal<PendingImage | null>(null);
+  readonly pendingMobileImage = signal<PendingMobileImage | null>(null);
+  /** Se pidió quitar la imagen para celular guardada (se aplica al guardar). */
+  readonly removeMobileImage = signal(false);
 
   /** Dibujando una zona clicable sobre la imagen. */
   readonly drawing = signal(false);
@@ -183,6 +213,20 @@ export class AdminHomeBannersComponent {
     return banner?.imageUrl ? { url: banner.imageUrl, width: banner.imageWidth, height: banner.imageHeight } : null;
   });
 
+  /** Imagen para celular que se ve en el formulario: la elegida sin guardar o la guardada. */
+  readonly editorMobileImage = computed(() => {
+    const pending = this.pendingMobileImage();
+    if (pending) return { url: pending.url, width: pending.width, height: pending.height };
+    const banner = this.selectedBanner();
+    if (this.removeMobileImage() || !banner?.mobileImageUrl) return null;
+    return { url: banner.mobileImageUrl, width: banner.mobileImageWidth, height: banner.mobileImageHeight };
+  });
+
+  /** Algún banner del carrusel trae imagen para celular y este no: en el celular se verá pequeño. */
+  readonly mobileImageMissing = computed(
+    () => !this.editorMobileImage() && this.previewSlides().some(slide => !!slide.mobileImage && slide.id !== this.draftId())
+  );
+
   readonly draftId = computed(() => (this.selectedId() ? `banner-${this.selectedId()}` : 'banner-nuevo'));
 
   /** El banner en edición, con los cambios sin guardar, como lo pinta el carrusel. */
@@ -204,6 +248,9 @@ export class AdminHomeBannersComponent {
       // La imagen nueva aún no tiene copias en el servidor: se muestra la original.
       imageUrl768: pending ? null : (banner?.imageUrl768 ?? null),
       imageUrl1280: pending ? null : (banner?.imageUrl1280 ?? null),
+      mobileImageUrl: this.editorMobileImage()?.url ?? null,
+      mobileImageWidth: this.editorMobileImage()?.width ?? 0,
+      mobileImageHeight: this.editorMobileImage()?.height ?? 0,
       link: value.linkMode === 'whole' && value.linkUrl ? { label: value.linkLabel || value.title, link: value.linkUrl } : null,
       hotspots: value.linkMode === 'zones' ? value.hotspots : [],
       mobileCtas: value.mobileCtas.filter(cta => cta.label && cta.link),
@@ -246,6 +293,8 @@ export class AdminHomeBannersComponent {
     { label: 'Solo fondo (textos en Canva)', value: 'background' }
   ];
   readonly promptForm = this.formBuilder.nonNullable.group({
+    /** El mismo prompt pide también la versión cuadrada para celular. */
+    includeMobile: [true],
     mode: ['full' as BannerPromptMode],
     theme: [''],
     headline: [''],
@@ -267,7 +316,10 @@ export class AdminHomeBannersComponent {
   constructor() {
     this.load();
 
-    inject(DestroyRef).onDestroy(() => this.clearPendingImage());
+    inject(DestroyRef).onDestroy(() => {
+      this.clearPendingImage();
+      this.clearPendingMobileImage();
+    });
   }
 
   get hotspots(): FormArray<HotspotForm> {
@@ -301,12 +353,13 @@ export class AdminHomeBannersComponent {
     this.creating.set(false);
     this.selectedId.set(banner.id);
     this.clearPendingImage();
+    this.clearPendingMobileImage();
     this.stopDrawing();
 
     this.hotspots.clear({ emitEvent: false });
     banner.hotspots.forEach(spot => this.hotspots.push(this.hotspotGroup(spot), { emitEvent: false }));
     this.mobileCtas.clear({ emitEvent: false });
-    banner.mobileCtas.forEach(cta => this.mobileCtas.push(this.linkGroup(cta), { emitEvent: false }));
+    banner.mobileCtas.slice(0, MAX_MOBILE_CTAS).forEach(cta => this.mobileCtas.push(this.linkGroup(cta), { emitEvent: false }));
 
     this.form.reset({
       name: banner.name,
@@ -321,7 +374,7 @@ export class AdminHomeBannersComponent {
       endsOn: banner.endsOn ?? '',
       isActive: banner.isActive,
       hotspots: banner.hotspots,
-      mobileCtas: banner.mobileCtas
+      mobileCtas: banner.mobileCtas.slice(0, MAX_MOBILE_CTAS)
     });
   }
 
@@ -329,6 +382,7 @@ export class AdminHomeBannersComponent {
     this.selectedId.set(null);
     this.creating.set(true);
     this.clearPendingImage();
+    this.clearPendingMobileImage();
     this.stopDrawing();
     this.hotspots.clear({ emitEvent: false });
     this.mobileCtas.clear({ emitEvent: false });
@@ -351,6 +405,7 @@ export class AdminHomeBannersComponent {
     this.selectedId.set(null);
     this.creating.set(false);
     this.clearPendingImage();
+    this.clearPendingMobileImage();
     this.stopDrawing();
   }
 
@@ -394,6 +449,51 @@ export class AdminHomeBannersComponent {
     const pending = this.pendingImage();
     if (pending) URL.revokeObjectURL(pending.url);
     this.pendingImage.set(null);
+  }
+
+  async selectMobileImage(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (!BANNER_IMAGE_TYPES.includes(file.type)) {
+      this.warn('Revisa la imagen para celular', 'Usa una imagen JPG, PNG o WebP.');
+      return;
+    }
+
+    this.preparingImage.set(true);
+    try {
+      const prepared = await prepareMobileImage(file);
+      const problem = bannerMobileImageProblem(prepared.file.type || file.type, prepared.file.size, prepared.width, prepared.height);
+      if (problem) {
+        this.warn('La imagen no sirve para celular', problem);
+        return;
+      }
+
+      this.clearPendingMobileImage();
+      this.pendingMobileImage.set({ name: file.name, url: URL.createObjectURL(prepared.file), ...prepared });
+    } catch {
+      this.warn('Revisa la imagen para celular', 'No se pudo leer la imagen. Expórtala de nuevo como JPG, PNG o WebP.');
+    } finally {
+      this.preparingImage.set(false);
+    }
+  }
+
+  /** Quita la imagen elegida o, si no hay, marca la guardada para borrarla al guardar. */
+  dropMobileImage(): void {
+    if (this.pendingMobileImage()) {
+      this.clearPendingMobileImage();
+      return;
+    }
+    this.removeMobileImage.set(true);
+  }
+
+  private clearPendingMobileImage(): void {
+    const pending = this.pendingMobileImage();
+    if (pending) URL.revokeObjectURL(pending.url);
+    this.pendingMobileImage.set(null);
+    this.removeMobileImage.set(false);
   }
 
   // ===== Zonas clicables =====
@@ -531,6 +631,8 @@ export class AdminHomeBannersComponent {
     };
     const current = this.selectedBanner();
     const pending = this.pendingImage();
+    const pendingMobile = this.pendingMobileImage();
+    const removeMobile = this.removeMobileImage() && !!current?.mobileImageUrl;
 
     this.saving.set(true);
 
@@ -544,6 +646,13 @@ export class AdminHomeBannersComponent {
         concatMap(banner =>
           pending ? this.bannerService.uploadImage(banner.id, pending.file, { image768: pending.image768, image1280: pending.image1280 }) : of(banner)
         ),
+        concatMap(banner =>
+          pendingMobile
+            ? this.bannerService.uploadMobileImage(banner.id, pendingMobile.file)
+            : removeMobile
+              ? this.bannerService.deleteMobileImage(banner.id)
+              : of(banner)
+        ),
         finalize(() => this.saving.set(false))
       )
       .subscribe({
@@ -553,6 +662,7 @@ export class AdminHomeBannersComponent {
             : `"${banner.name}" quedó guardado. Hoy no se ve en la tienda: ${this.status(banner).label.toLowerCase()}.`;
           this.messageService.add({ severity: 'success', summary: 'Banner guardado', detail });
           this.clearPendingImage();
+          this.clearPendingMobileImage();
           this.bannerStore.refresh();
           this.creating.set(false);
           this.load(banner.id);
@@ -588,7 +698,7 @@ export class AdminHomeBannersComponent {
     }
 
     const cta = this.mobileCtas.controls.findIndex(item => item.invalid);
-    if (cta >= 0) return `Completa el botón para celular ${cta + 1}: texto y página (empieza por «/»).`;
+    if (cta >= 0) return 'Completa el enlace para celular: texto y página (empieza por «/»), o quítalo.';
 
     if (controls.noteHighlight.invalid || controls.noteText.invalid) return 'El aviso bajo la imagen es demasiado largo.';
     if (value.startsOn && value.endsOn && value.endsOn < value.startsOn) return 'La fecha final no puede ser anterior a la inicial.';
@@ -653,13 +763,15 @@ export class AdminHomeBannersComponent {
 
   // ===== Prompt para IA =====
 
-  openPrompt(): void {
+  /** Desde la sección de celular se abre siempre con la versión para celular incluida. */
+  openPrompt(withMobile = false): void {
     const value = this.form.getRawValue();
     const buttons =
       value.linkMode === 'zones' && value.hotspots.length
         ? value.hotspots.map(spot => spot.label)
         : value.mobileCtas.map(cta => cta.label);
 
+    if (withMobile) this.promptForm.controls.includeMobile.setValue(true);
     this.promptForm.patchValue({
       theme: this.promptForm.controls.theme.value || value.name,
       headline: this.promptForm.controls.headline.value || value.title,
@@ -678,16 +790,35 @@ export class AdminHomeBannersComponent {
     }
   }
 
-  /** PNG de 2172 × 724 con las zonas seguras, para diseñar encima o dárselo a la IA. */
-  downloadGuide(): void {
+  /**
+   * Quitar la versión para celular se confirma: el check está activo por defecto
+   * porque sin ella el banner se ve pequeño en el celular.
+   */
+  onIncludeMobileChange(checked: boolean): void {
+    if (checked) return;
+
+    this.promptForm.controls.includeMobile.setValue(true);
+    this.confirmationService.confirm({
+      header: 'Quitar la versión para celular',
+      message: 'Se quitará del prompt la parte de la versión para celular. ¿Desea continuar?',
+      icon: 'pi pi-mobile',
+      acceptLabel: 'Sí, quitarla',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-text',
+      accept: () => this.promptForm.controls.includeMobile.setValue(false)
+    });
+  }
+
+  /** PNG (2172 × 724 o 1080 × 1080) con las zonas seguras, para diseñar encima o dárselo a la IA. */
+  downloadGuide(format: BannerGuideFormat = 'wide'): void {
     const canvas = document.createElement('canvas');
-    drawBannerGuide(canvas);
+    drawBannerGuide(canvas, format);
     canvas.toBlob(blob => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'plantilla-banner-inicio-2172x724.png';
+      link.download = bannerGuideFileName(format);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, 'image/png');

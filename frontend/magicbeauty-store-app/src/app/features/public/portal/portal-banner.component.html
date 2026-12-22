@@ -12,19 +12,29 @@
             [attr.aria-label]="(activeSlide() + 1) + ' de ' + slides().length + ': ' + slide.title">
             <!-- El título del banner es texto: el h1 de la página va fijo bajo el carrusel. -->
             <p class="home-slide__title">{{ slide.title }}</p>
-            <div class="home-slide__media" [style.--slide-bg]="'url(' + slide.image + ')'" (pointerdown)="onSwipeStart($event)" (pointerup)="onSwipeEnd($event)">
+            <!--
+              En celular, si algún banner trae imagen cuadrada, el escenario es cuadrado
+              para todos: así cambiar de banner no mueve la página. Los que no la tienen
+              se ven centrados sobre su imagen difuminada.
+            -->
+            <div class="home-slide__media" [class.home-slide__media--square]="squareOnMobile()" [class.home-slide__media--has-mobile]="!!slide.mobileImage"
+              [style.--slide-bg]="'url(' + slide.image + ')'" (pointerdown)="onSwipeStart($event)" (pointerup)="onSwipeEnd($event)">
               <!-- El marco guarda la proporción de la imagen: las zonas de los botones se miden contra él. -->
               <div class="home-slide__frame">
                 @if (slide.link) {
                   <a class="home-slide__link" [routerLink]="slide.link.link" [attr.aria-label]="slide.link.label">
-                    <img [src]="slide.image" [attr.srcset]="srcset(slide)" [attr.sizes]="sizes" [width]="slide.width" [height]="slide.height" [alt]="slide.alt" [attr.fetchpriority]="activeSlide() === 0 ? 'high' : null" decoding="async" draggable="false" />
+                    <ng-container [ngTemplateOutlet]="slideImage" [ngTemplateOutletContext]="{ $implicit: slide }" />
                   </a>
                 } @else {
-                  <img [src]="slide.image" [attr.srcset]="srcset(slide)" [attr.sizes]="sizes" [width]="slide.width" [height]="slide.height" [alt]="slide.alt" [attr.fetchpriority]="activeSlide() === 0 ? 'high' : null" decoding="async" draggable="false" />
+                  <ng-container [ngTemplateOutlet]="slideImage" [ngTemplateOutletContext]="{ $implicit: slide }" />
                 }
                 @for (spot of slide.hotspots ?? []; track spot.link) {
                   <a class="home-slide__hotspot" [routerLink]="spot.link" [attr.aria-label]="spot.label"
                     [style.left.%]="spot.left" [style.top.%]="spot.top" [style.width.%]="spot.width" [style.height.%]="spot.height"></a>
+                }
+                <!-- En celular toda la imagen es un solo enlace (las zonas quedarían diminutas). -->
+                @if (mobileLink(slide); as tap) {
+                  <a class="home-slide__tap" [routerLink]="tap.link" [attr.aria-label]="tap.label"></a>
                 }
               </div>
             </div>
@@ -33,13 +43,14 @@
       </div>
 
       <div class="home-controls" role="group" aria-label="Controles del carrusel">
-        <button type="button" class="home-controls__button" aria-label="Banner anterior" (click)="previous()">
+        <!-- En celular se cambia deslizando o con los puntos: las flechas se ocultan. -->
+        <button type="button" class="home-controls__button home-controls__button--arrow" aria-label="Banner anterior" (click)="previous()">
           <i class="pi pi-angle-left" aria-hidden="true"></i>
         </button>
         @for (item of slides(); track item.id; let i = $index) {
           <button type="button" class="home-controls__dot" [attr.aria-label]="'Ir al banner de ' + item.name" [attr.aria-current]="activeSlide() === i ? 'true' : null" (click)="showSlide(i)"></button>
         }
-        <button type="button" class="home-controls__button" aria-label="Banner siguiente" (click)="next()">
+        <button type="button" class="home-controls__button home-controls__button--arrow" aria-label="Banner siguiente" (click)="next()">
           <i class="pi pi-angle-right" aria-hidden="true"></i>
         </button>
         <button type="button" class="home-controls__button" [attr.aria-label]="userPaused() ? 'Reanudar el carrusel' : 'Pausar el carrusel'" (click)="togglePause()">
@@ -49,9 +60,9 @@
     </div>
 
     <!--
-      Texto y botones bajo la imagen. Están todos apilados en la misma celda y solo
-      se ve el del banner activo: así la zona mide siempre lo del más alto y cambiar
-      de banner no desplaza el contenido de la página.
+      Aviso bajo la imagen, solo en pantallas grandes (en celular no hay nada que
+      cambie bajo el carrusel). Todos apilados en la misma celda y solo se ve el del
+      banner activo: la zona mide lo del más alto y cambiar de banner no mueve nada.
     -->
     <div class="home-details">
       @for (slide of slides(); track slide.id; let i = $index) {
@@ -59,17 +70,20 @@
           @if (slide.note) {
             <p><strong>{{ slide.note.strong }}</strong> {{ slide.note.text }}</p>
           }
-          @if (slide.mobileCtas?.length) {
-            <div class="home-slide__ctas">
-              @for (cta of slide.mobileCtas; track cta.link; let first = $first) {
-                <a class="home-slide__cta" [class.home-slide__cta--outline]="!first" [routerLink]="cta.link">{{ cta.label }} <i class="pi pi-angle-right" aria-hidden="true"></i></a>
-              }
-            </div>
-          }
         </div>
       }
     </div>
   </div>
+
+  <!-- Imagen del banner: la cuadrada en celular (si la tiene) y la 3:1 en el resto. -->
+  <ng-template #slideImage let-slide>
+    <picture>
+      @if (slide.mobileImage; as mobile) {
+        <source [attr.media]="mobileQuery" [attr.srcset]="mobile.url" [attr.width]="mobile.width" [attr.height]="mobile.height" />
+      }
+      <img [src]="slide.image" [attr.srcset]="srcset(slide)" [attr.sizes]="sizes" [width]="slide.width" [height]="slide.height" [alt]="slide.alt" [attr.fetchpriority]="activeSlide() === 0 ? 'high' : null" decoding="async" draggable="false" />
+    </picture>
+  </ng-template>
 
   @if (showHeading()) {
     <header #pageHeading class="page-heading">

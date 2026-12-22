@@ -34,9 +34,14 @@ export interface HomeSlide {
   /** Toda la imagen enlaza aquí. Sin `link` ni `hotspots`, el banner solo informa. */
   link?: HomeSlideLink;
   hotspots?: readonly HomeSlideHotspot[];
-  /** Aviso bajo la imagen: parte destacada + resto. */
+  /** Imagen cuadrada para celulares, con el texto más grande. Sin ella, el celular usa la 3:1. */
+  mobileImage?: { url: string; width: number; height: number };
+  /** Aviso bajo la imagen (solo en pantallas grandes): parte destacada + resto. */
   note?: { strong: string; text: string };
-  /** Botones reales que reemplazan a los dibujados en móvil, donde la imagen queda pequeña. */
+  /**
+   * Enlaces para celular. En el celular toda la imagen es un solo enlace: el
+   * primero de estos (o, si no hay, el del banner o su primera zona).
+   */
   mobileCtas?: readonly HomeSlideLink[];
   /**
    * Temporada en la que el banner va primero y el carrusel arranca en él (fechas
@@ -56,6 +61,9 @@ export interface HomeSlide {
  * celular descarga ~40 KB en vez de ~270 KB y la imagen principal carga antes.
  */
 export const HOME_SLIDE_WIDTHS = [768, 1280] as const;
+
+/** Pantallas donde se usa la imagen cuadrada para celular (igual que el @media del carrusel). */
+export const HOME_SLIDE_MOBILE_QUERY = '(max-width: 640px)';
 
 /** Ocupa todo el ancho de la pantalla hasta su tamaño real. */
 export const HOME_SLIDE_SIZES = '(min-width: 2172px) 2172px, 100vw';
@@ -88,12 +96,20 @@ export function slideFromBanner(banner: PublicHomeBanner): HomeSlide {
     width: banner.imageWidth,
     height: banner.imageHeight,
     alt: banner.altText,
+    mobileImage: banner.mobileImageUrl
+      ? { url: banner.mobileImageUrl, width: banner.mobileImageWidth, height: banner.mobileImageHeight }
+      : undefined,
     link: banner.link ?? undefined,
     hotspots: banner.hotspots.length ? banner.hotspots : undefined,
     note: banner.noteHighlight || banner.noteText ? { strong: banner.noteHighlight ?? '', text: banner.noteText ?? '' } : undefined,
     mobileCtas: banner.mobileCtas.length ? banner.mobileCtas : undefined,
     sources
   };
+}
+
+/** A dónde lleva el banner al tocarlo en el celular; null si solo informa. */
+export function homeSlideMobileLink(slide: HomeSlide): HomeSlideLink | null {
+  return slide.mobileCtas?.[0] ?? slide.link ?? slide.hotspots?.[0] ?? null;
 }
 
 /** Fecha de hoy en Colombia (`AAAA-MM-DD`), la que rige las temporadas. */
