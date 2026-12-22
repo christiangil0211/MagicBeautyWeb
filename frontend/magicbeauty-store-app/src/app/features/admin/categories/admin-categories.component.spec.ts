@@ -136,7 +136,7 @@ it('preserves existing URLs and pending selections during temporary parent chang
 it('does not send hidden pending uploads or deletions when saving a deeper category', async () => {
   const { api, component } = setup();
   component.categories.set(hierarchy);
-  component.form.patchValue({ parentCategoryId: 2, showInHome: true, homeImageUrl: '' });
+  component.form.patchValue({ parentCategoryId: 2, showInHome: false, homeImageUrl: '' });
   const icon = new File(['png'], 'icon.png');
   component.pendingFiles.set({ home: new File(['png'], 'home.png'), icon });
   component.pendingRemovals.set(['image']);
@@ -144,6 +144,36 @@ it('does not send hidden pending uploads or deletions when saving a deeper categ
   expect(api.create).toHaveBeenCalledOnce();
   expect(api.uploadImage).toHaveBeenCalledExactlyOnceWith(6, 'icon', icon);
   expect(api.deleteImage).not.toHaveBeenCalled();
+});
+it('lets a deeper category featured in the home page upload its card image', async () => {
+  const { api, fixture, component } = setup();
+  component.categories.set(hierarchy);
+  component.form.patchValue({ parentCategoryId: 2, showInHome: true, homeImageUrl: '' });
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(visibleFiles(fixture.nativeElement)).toEqual(['category-file-home', 'category-file-icon']);
+
+  const home = new File(['png'], 'home.png');
+  component.pendingFiles.set({ home });
+  await component.save();
+  expect(api.uploadImage).toHaveBeenCalledExactlyOnceWith(6, 'home', home);
+});
+it('requires the card image for a deeper category featured in the home page', async () => {
+  const { api, component } = setup();
+  component.categories.set(hierarchy);
+  component.form.patchValue({ parentCategoryId: 2, showInHome: true, homeImageUrl: '' });
+  component.pendingFiles.set({});
+  await component.save();
+  expect(api.create).not.toHaveBeenCalled();
+});
+it('accepts the mega menu image as the card of a featured second-level category', async () => {
+  const { api, component } = setup();
+  component.categories.set(hierarchy);
+  component.form.patchValue({ parentCategoryId: 1, showInHome: true, homeImageUrl: '', imageUrl: 'menu.png' });
+  component.pendingFiles.set({});
+  component.pendingRemovals.set([]);
+  await component.save();
+  expect(api.create).toHaveBeenCalledOnce();
 });
 
 const hairCare: Category = {

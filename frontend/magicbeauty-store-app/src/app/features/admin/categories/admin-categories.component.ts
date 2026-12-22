@@ -211,11 +211,20 @@ export class AdminCategoriesComponent {
     }
     return level;
   });
+  private readonly showInHome = toSignal(this.form.controls.showInHome.valueChanges, {
+    initialValue: this.form.controls.showInHome.value,
+  });
+  /**
+   * La imagen del inicio es la de la tarjeta de "Compra por categoría": la llevan
+   * las principales y cualquier subcategoría destacada en el inicio (el API aplica
+   * la misma regla). La del mega menú, solo los dos primeros niveles.
+   */
+  readonly allowsHomeImage = computed(() => this.categoryLevel() === 0 || this.showInHome());
   readonly visibleImageKinds = computed(() =>
     this.imageKinds.filter(
       (image) =>
         image.kind === 'icon' ||
-        (image.kind === 'home' ? this.categoryLevel() === 0 : this.categoryLevel() <= 1),
+        (image.kind === 'home' ? this.allowsHomeImage() : this.categoryLevel() <= 1),
     ),
   );
 
@@ -296,11 +305,16 @@ export class AdminCategoriesComponent {
     const { imageUrl, homeImageUrl, iconUrl, ...value } = this.form.getRawValue();
     const hasHome =
       this.pendingFiles().home || (homeImageUrl.trim() && !this.pendingRemovals().includes('home'));
-    if (this.categoryLevel() === 0 && value.showInHome && !hasHome) {
+    // En el nivel 1 la tarjeta puede usar la imagen del mega menú (el API cae en ella);
+    // las principales y los niveles más profundos necesitan la del inicio.
+    const hasMenuImage =
+      this.categoryLevel() === 1 &&
+      (this.pendingFiles().image || (imageUrl.trim() && !this.pendingRemovals().includes('image')));
+    if (value.showInHome && !hasHome && !hasMenuImage) {
       this.messageService.add({
         severity: 'warn',
         summary: 'Falta la imagen del inicio',
-        detail: 'Selecciona una imagen para la tarjeta.',
+        detail: 'Selecciona una imagen para la tarjeta de "Compra por categoría".',
       });
       return;
     }
