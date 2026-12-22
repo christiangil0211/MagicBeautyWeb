@@ -77,6 +77,13 @@ public class PublicHomeBannerDto
 
     public string? ImageUrl1280 { get; set; }
 
+    /// <summary>Imagen cuadrada para celulares (opcional).</summary>
+    public string? MobileImageUrl { get; set; }
+
+    public int MobileImageWidth { get; set; }
+
+    public int MobileImageHeight { get; set; }
+
     public HomeBannerLinkDto? Link { get; set; }
 
     public List<HomeBannerHotspotDto> Hotspots { get; set; } = [];

@@ -33,6 +33,16 @@ public sealed class Banner
     /// <summary>Copia de 1280 px para tabletas y portátiles (opcional).</summary>
     public string? ImageUrl1280 { get; set; }
 
+    /// <summary>
+    /// Imagen cuadrada (1:1) para celulares, con el texto más grande. Opcional: sin
+    /// ella el celular muestra la imagen 3:1.
+    /// </summary>
+    public string? MobileImageUrl { get; set; }
+
+    public int MobileImageWidth { get; set; }
+
+    public int MobileImageHeight { get; set; }
+
     /// <summary>Ruta interna a la que lleva toda la imagen. Sin enlace ni zonas, el banner solo informa.</summary>
     public string? LinkUrl { get; set; }
 
@@ -41,7 +51,7 @@ public sealed class Banner
     /// <summary>Zonas clicables sobre los botones dibujados (JSON).</summary>
     public string? HotspotsJson { get; set; }
 
-    /// <summary>Botones reales que se muestran debajo en celulares (JSON).</summary>
+    /// <summary>Enlaces para celular (JSON). El primero es a dónde lleva la imagen al tocarla en el celular.</summary>
     public string? MobileCtasJson { get; set; }
 
     /// <summary>Aviso bajo la imagen: parte destacada.</summary>

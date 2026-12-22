@@ -63,23 +63,46 @@
 .home-slide__details.is-active { visibility: visible; }
 .home-slide__details p { margin: 0; color: var(--mb-text-secondary); font-size: 13px; line-height: 1.5; }
 .home-slide__details strong { color: var(--mb-wine); }
-.home-slide__ctas { display: none; }
+/* Enlace de toda la imagen en celular: oculto en pantallas grandes. */
+.home-slide__tap { display: none; position: absolute; inset: 0; }
+.home-slide__tap:focus-visible { outline: 3px solid var(--mb-primary-hover); outline-offset: -3px; }
 
 @keyframes banner-appear { from { opacity: 0.6; } to { opacity: 1; } }
 
+/* Mismo corte que HOME_SLIDE_MOBILE_QUERY (home-slides.ts). */
 @media (max-width: 640px) {
-  /* La imagen queda pequeña: los controles salen debajo para no tapar sus botones. */
-  .home-controls { position: static; transform: none; width: fit-content; margin: 8px auto 0; padding: 0 4px; }
-  .home-details { padding: 12px 16px 16px; }
-  .home-slide__ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
-  .home-slide__details p + .home-slide__ctas { margin-top: 12px; }
-  .home-slide__details > .home-slide__ctas:first-child { margin-top: 0; }
-  /* Fucsia oscuro: texto blanco de 14 px con contraste AA. */
-  .home-slide__cta { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 44px; padding: 10px 22px; border: 1px solid var(--mb-primary-hover); border-radius: var(--mb-radius-pill); background: var(--mb-primary-hover); color: white; font-weight: 600; text-decoration: none; }
-  .home-slide__cta:hover { background: var(--mb-wine); }
-  .home-slide__cta--outline { background: var(--mb-surface); color: var(--mb-primary-hover); }
-  .home-slide__cta--outline:hover { background: var(--mb-primary-soft); }
-  .home-slide__cta:focus-visible { outline: 3px solid var(--mb-primary-hover); outline-offset: 3px; }
+  /*
+   * Escenario cuadrado (algún banner trae imagen para celular): todos miden igual.
+   * Los que solo tienen la 3:1 quedan centrados sobre su imagen difuminada.
+   */
+  .home-slide__media--square { display: grid; align-items: center; aspect-ratio: 1 / 1; }
+  .home-slide__media--square:not(.home-slide__media--has-mobile)::before { display: block; }
+
+  /* Un solo enlace por banner: las zonas sobre botones dibujados serían diminutas. */
+  .home-slide__hotspot { display: none; }
+  .home-slide__tap { display: block; }
+
+  /*
+   * Controles discretos bajo la imagen: solo puntos (se cambia también deslizando)
+   * y la pausa. Sin cápsula oscura; cada control conserva 24 × 24 px (WCAG 2.5.8).
+   */
+  .home-controls {
+    position: static; transform: none; width: fit-content; margin: 6px auto 0; padding: 0;
+    gap: 0; background: none; backdrop-filter: none;
+  }
+  .home-controls__button--arrow { display: none; }
+  .home-controls__button, .home-controls__dot { width: 24px; height: 24px; color: var(--mb-text-secondary); }
+  .home-controls__button i { font-size: 0.65rem; }
+  .home-controls__button:hover { background: var(--mb-primary-soft); }
+  /* Gris con contraste 3:1 sobre el fondo rosado (WCAG 1.4.11). */
+  .home-controls__dot::before { width: 7px; height: 7px; background: var(--mb-text-muted); }
+  .home-controls__dot:hover::before { background: var(--mb-text-secondary); }
+  .home-controls__dot[aria-current='true'] { width: 30px; }
+  .home-controls__dot[aria-current='true']::before { width: 18px; background: var(--mb-primary); }
+  .home-controls__button:focus-visible, .home-controls__dot:focus-visible { outline-color: var(--mb-primary-hover); }
+
+  /* Nada cambia bajo el carrusel al rotar: el aviso solo va en pantallas grandes. */
+  .home-details { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-slide { animation: none; }
@@ -98,7 +121,8 @@
 .page-heading__text { max-width: 60ch; margin: 8px auto 0; color: var(--mb-text-secondary); font-size: 0.95rem; line-height: 1.5; }
 
 @media (max-width: 640px) {
-  .page-heading { padding: 0 16px 20px; }
+  /* Sin el aviso del carrusel, el título pone su propio espacio arriba. */
+  .page-heading { padding: 16px 16px 20px; }
   /* Al menos 24 px: cuenta como texto grande y el fucsia de "en Cali" cumple AA (3,9:1). */
   .page-heading__title { font-size: max(1.65rem, 24px); }
   .page-heading__text { font-size: 0.88rem; }

@@ -23,6 +23,10 @@ export interface PublicHomeBanner {
   imageHeight: number;
   imageUrl768: string | null;
   imageUrl1280: string | null;
+  /** Imagen cuadrada para celulares (opcional); sin ella el celular usa la 3:1. */
+  mobileImageUrl: string | null;
+  mobileImageWidth: number;
+  mobileImageHeight: number;
   link: HomeBannerLink | null;
   hotspots: HomeBannerHotspot[];
   mobileCtas: HomeBannerLink[];

@@ -41,6 +41,18 @@ export class HomeBannerService {
     return this.http.put<HomeBanner>(`${this.apiUrl}/${id}/image`, form);
   }
 
+  /** Imagen cuadrada para celulares (reemplaza la anterior). */
+  uploadMobileImage(id: number, file: Blob): Observable<HomeBanner> {
+    const form = new FormData();
+    form.append('file', file, file instanceof File ? file.name : 'banner-celular.webp');
+    return this.http.put<HomeBanner>(`${this.apiUrl}/${id}/mobile-image`, form);
+  }
+
+  /** Quita la imagen para celulares: el celular vuelve a mostrar la 3:1. */
+  deleteMobileImage(id: number): Observable<HomeBanner> {
+    return this.http.delete<HomeBanner>(`${this.apiUrl}/${id}/mobile-image`);
+  }
+
   /** Todos los Id, del primero al último. */
   reorder(ids: number[]): Observable<HomeBanner[]> {
     return this.http.put<HomeBanner[]>(`${this.apiUrl}/order`, { ids });

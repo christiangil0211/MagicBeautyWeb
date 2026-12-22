@@ -6,7 +6,7 @@ namespace MagicBeauty.Store.Application.Common;
 /// Qué imágenes acepta el carrusel del inicio. El formato y las medidas se leen del
 /// contenido del archivo, no de la extensión ni de lo que diga el navegador.
 /// La original debe ser 3:1 (la del diseño: 2172 × 724 px) y las copias livianas
-/// de 768 y 1280 px deben conservar esa proporción.
+/// de 768 y 1280 px deben conservar esa proporción. La de celulares es cuadrada.
 /// </summary>
 public static class BannerImageRules
 {
@@ -26,6 +26,12 @@ public static class BannerImageRules
 
     public static readonly int[] VariantWidths = [768, 1280];
 
+    /// <summary>Imagen para celulares: cuadrada, ideal 1080 × 1080 px.</summary>
+    public const long MaxMobileBytes = 2 * 1024 * 1024;
+    public const int RecommendedMobileSize = 1080;
+    public const int MobileMinWidth = 720;
+    public const int MobileMaxWidth = 2160;
+
     public sealed record BannerImage(ImageUploadRules.ImageFormat Format, int Width, int Height);
 
     private static readonly ImageUploadRules.ImageFormat Jpeg = new("image/jpeg", ".jpg");
@@ -44,6 +50,28 @@ public static class BannerImageRules
         }
 
         EnsureRatio(image, "La imagen");
+
+        return image;
+    }
+
+    /// <summary>Valida la imagen para celulares: JPG, PNG o WebP, cuadrada y entre 720 y 2160 px de ancho.</summary>
+    public static BannerImage ValidateMobile(ReadOnlySpan<byte> content)
+    {
+        var image = Read(content);
+
+        if (image.Width < MobileMinWidth || image.Width > MobileMaxWidth)
+        {
+            throw new ArgumentException(
+                $"La imagen para celular mide {image.Width} × {image.Height} px. Debe tener entre {MobileMinWidth} y {MobileMaxWidth} px de ancho (ideal {RecommendedMobileSize} × {RecommendedMobileSize}).");
+        }
+
+        var ratio = (double)image.Width / image.Height;
+
+        if (Math.Abs(ratio - 1.0) > AspectTolerance)
+        {
+            throw new ArgumentException(
+                $"La imagen para celular mide {image.Width} × {image.Height} px y debe ser cuadrada (ideal {RecommendedMobileSize} × {RecommendedMobileSize}).");
+        }
 
         return image;
     }

@@ -350,6 +350,73 @@ public sealed class HomeBannerServiceTests : IDisposable
         Assert.Equal(["https://blob/home-banners/1/a.webp", "https://blob/home-banners/1/a-1280.webp"], storage.Deleted);
     }
 
+    [Fact]
+    public async Task UploadsTheMobileImageWithoutTouchingTheWideOne()
+    {
+        var banner = Seed(1, 1, image: "https://blob/home-banners/1/wide.webp");
+        banner.MobileImageUrl = "https://blob/home-banners/1/old-mobile.webp";
+        db.SaveChanges();
+
+        var result = await service.UploadMobileImageAsync(1, Upload(BannerImages.WebpLossy(1080, 1080)), default);
+
+        Assert.EndsWith("-mobile.webp", result.MobileImageUrl);
+        Assert.Equal((1080, 1080), (result.MobileImageWidth, result.MobileImageHeight));
+        Assert.Equal("https://blob/home-banners/1/wide.webp", result.ImageUrl);
+        Assert.Equal(["https://blob/home-banners/1/old-mobile.webp"], storage.Deleted);
+    }
+
+    [Theory]
+    [InlineData(2172, 724)] // la de escritorio
+    [InlineData(1080, 1350)] // 4:5
+    [InlineData(500, 500)] // muy pequeña
+    public async Task TheMobileImageMustBeSquare(int width, int height)
+    {
+        Seed(1, 1);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UploadMobileImageAsync(1, Upload(BannerImages.Png(width, height)), default));
+        Assert.Empty(storage.Saved);
+    }
+
+    [Fact]
+    public async Task ReplacingTheWideImageKeepsTheMobileOne()
+    {
+        var banner = Seed(1, 1, image: "https://blob/home-banners/1/old.webp");
+        banner.MobileImageUrl = "https://blob/home-banners/1/m-mobile.webp";
+        db.SaveChanges();
+
+        var result = await service.UploadImageAsync(1, Upload(BannerImages.Jpeg(2172, 724)), null, null, default);
+
+        Assert.Equal("https://blob/home-banners/1/m-mobile.webp", result.MobileImageUrl);
+        Assert.Equal(["https://blob/home-banners/1/old.webp"], storage.Deleted);
+    }
+
+    [Fact]
+    public async Task RemovingTheMobileImageDeletesItsFile()
+    {
+        var banner = Seed(1, 1);
+        banner.MobileImageUrl = "https://blob/home-banners/1/m-mobile.webp";
+        banner.MobileImageWidth = banner.MobileImageHeight = 1080;
+        db.SaveChanges();
+
+        var result = await service.DeleteMobileImageAsync(1, default);
+
+        Assert.Null(result.MobileImageUrl);
+        Assert.Equal(0, result.MobileImageWidth);
+        Assert.Equal(["https://blob/home-banners/1/m-mobile.webp"], storage.Deleted);
+    }
+
+    [Fact]
+    public async Task DeletingABannerAlsoDeletesItsMobileImage()
+    {
+        var banner = Seed(1, 1, image: "https://blob/home-banners/1/a.webp");
+        banner.MobileImageUrl = "https://blob/home-banners/1/a-mobile.webp";
+        db.SaveChanges();
+
+        await service.DeleteAsync(1, default);
+
+        Assert.Equal(["https://blob/home-banners/1/a.webp", "https://blob/home-banners/1/a-mobile.webp"], storage.Deleted);
+    }
+
     private static BannerImageUpload Upload(byte[] bytes) => new(new MemoryStream(bytes), bytes.Length);
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
