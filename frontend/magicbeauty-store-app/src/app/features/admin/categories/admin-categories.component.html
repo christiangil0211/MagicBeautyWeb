@@ -259,13 +259,14 @@
           }
         </div>
 
-        @if (categoryLevel() === 0 && form.controls.showInHome.value) {
+        @if (form.controls.showInHome.value) {
           <div class="tile-preview">
             <span class="tile-preview__label">Vista previa de la tarjeta</span>
 
             <div class="tile">
-              @if (form.controls.homeImageUrl.value) {
-                <img [src]="form.controls.homeImageUrl.value" [alt]="form.controls.name.value" />
+              <!-- Igual que el inicio: la imagen del inicio y, si no hay, la del mega menú. -->
+              @if (form.controls.homeImageUrl.value || form.controls.imageUrl.value; as src) {
+                <img [src]="src" [alt]="form.controls.name.value" />
               } @else {
                 <div class="tile__placeholder"><i class="pi pi-image"></i></div>
               }
