@@ -125,6 +125,11 @@
   </aside>
 
   <div class="catalog-results">
+    <!-- Marcas de lo que se está viendo: tocar una la usa como filtro, como en la columna izquierda. -->
+    @if (brandStrip().length > 0) {
+      <app-catalog-brand-strip [brands]="brandStrip()" [selected]="selectedBrands()" (toggle)="toggleBrand($event)" />
+    }
+
     <app-public-products [embedded]="true" [hideHeading]="true" [filter]="filter()" [sort]="sort()">
       <div class="toolbar" showcaseToolbar>
         <button type="button" class="toolbar__filters" (click)="filtersOpen.set(true)">

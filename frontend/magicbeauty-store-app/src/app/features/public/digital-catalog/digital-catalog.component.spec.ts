@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { Observable, Subject, of } from 'rxjs';
 
 import { AuthService } from '../../../core/services/auth.service';
+import { BrandService } from '../../../core/services/brand.service';
 import { CatalogService } from '../../../core/services/catalog.service';
 import { CategoryService } from '../../../core/services/category.service';
 import { DigitalCatalogComponent } from './digital-catalog.component';
@@ -24,6 +25,9 @@ async function setup(
     imports: [DigitalCatalogComponent],
     providers: [
       provideRouter([]),
+      { provide: BrandService, useValue: { getPublicBrands: () => of([
+        { name: 'MILAGROS', slug: 'milagros', logoUrl: '/logos/milagros.png', isFeatured: false, productCount: 2 }
+      ]) } },
       { provide: AuthService, useValue: { canManageStore: signal(false), priceAudienceKey } },
       { provide: CategoryService, useValue: { getCatalogTree: () => of([
         { id: 1, slug: 'maquillaje', name: 'Maquillaje', children: [{ id: 6, slug: 'labiales', name: 'Labiales', children: [] }] },
@@ -169,4 +173,36 @@ it('locks background scrolling while filters are open and restores previous styl
   fixture.destroy();
   expect(document.body.style.overflow).toBe(bodyBefore);
   expect(document.documentElement.style.overflow).toBe(rootBefore);
+});
+
+it('shows the brands of the results above them, most products first, and filters on click', async () => {
+  const { fixture, names } = await setup();
+  const strip = () => fixture.nativeElement.querySelector('app-catalog-brand-strip') as HTMLElement | null;
+  const chips = () => Array.from(strip()!.querySelectorAll('button.brand-chip')) as HTMLButtonElement[];
+
+  expect(chips().map(chip => chip.querySelector('.brand-chip__name')?.textContent?.trim())).toEqual(['Milagros', 'Trendy']);
+  // El logo se cruza por nombre sin importar mayúsculas; sin logo queda el nombre.
+  expect(chips()[0].querySelector('img')?.getAttribute('src')).toBe('/logos/milagros.png');
+  expect(chips()[1].querySelector('img')).toBeNull();
+  expect(strip()!.querySelector('a.brand-chip--all')?.getAttribute('href')).toBe('/marcas');
+
+  chips()[1].click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(names()).toEqual(['Producto 2']);
+  expect(chips()[1].getAttribute('aria-pressed')).toBe('true');
+  // La columna de filtros refleja la misma marca.
+  const trendy = Array.from(fixture.nativeElement.querySelectorAll('.filters .check')).find(label =>
+    (label as HTMLElement).textContent?.includes('Trendy')) as HTMLElement;
+  expect((trendy.querySelector('input') as HTMLInputElement).checked).toBe(true);
+
+  chips()[1].click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(names().length).toBe(3);
+});
+
+it('hides the brand strip when the results have a single brand', async () => {
+  const { fixture } = await setup({ categoria: 'maquillaje' });
+  expect(fixture.nativeElement.querySelector('app-catalog-brand-strip')).toBeNull();
 });

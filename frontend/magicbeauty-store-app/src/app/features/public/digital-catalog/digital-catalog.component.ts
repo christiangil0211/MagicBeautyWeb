@@ -19,6 +19,7 @@ import { catchError, of, tap } from 'rxjs';
 import { toMetaDescription } from '../../../core/seo/seo.model';
 import { SeoService } from '../../../core/seo/seo.service';
 import { buildBreadcrumbJsonLd } from '../../../core/seo/structured-data';
+import { BrandService } from '../../../core/services/brand.service';
 import { CategoryService } from '../../../core/services/category.service';
 import { SearchBoxComponent } from '../../../shared/components/search-box/search-box.component';
 import { CategoryMenuItem } from '../../../shared/models/category.model';
@@ -37,6 +38,7 @@ import {
 import { formatCop } from '../../../shared/utils/currency';
 import { PortalBannerService } from '../portal/portal-banner.service';
 import { ProductsComponent } from '../products/products.component';
+import { CatalogBrandStripComponent, CatalogBrandStripItem } from './catalog-brand-strip.component';
 
 /** El rango de precio redondea su tope a este paso. */
 const PRICE_STEP = 5000;
@@ -57,7 +59,7 @@ function fold(value: string): string {
  */
 @Component({
   selector: 'app-digital-catalog',
-  imports: [NgTemplateOutlet, FormsModule, SliderModule, ProductsComponent, SearchBoxComponent],
+  imports: [NgTemplateOutlet, FormsModule, SliderModule, ProductsComponent, SearchBoxComponent, CatalogBrandStripComponent],
   templateUrl: './digital-catalog.component.html',
   styleUrl: './digital-catalog.component.scss'
 })
@@ -92,6 +94,22 @@ export class DigitalCatalogComponent {
           )
       : of([] as CategoryMenuItem[]),
     { initialValue: [] as CategoryMenuItem[] }
+  );
+
+  /**
+   * Logos de las marcas (api/marcas), por nombre sin tildes ni mayúsculas. Si el
+   * API falla, la franja de marcas sigue apareciendo con los nombres.
+   */
+  private readonly brandLogos = toSignal(
+    isPlatformBrowser(inject(PLATFORM_ID))
+      ? inject(BrandService)
+          .getPublicBrands()
+          .pipe(catchError(() => of([])))
+      : of([]),
+    { initialValue: [] }
+  );
+  private readonly logoByName = computed(
+    () => new Map(this.brandLogos().filter(brand => brand.logoUrl).map(brand => [fold(brand.name.trim()), brand.logoUrl!]))
   );
 
   /** Búsqueda por nombre dentro del árbol de categorías. */
@@ -234,6 +252,22 @@ export class DigitalCatalogComponent {
     }
 
     return options.filter((option, index) => index < BRAND_LIMIT || this.selectedBrands().has(option.name));
+  });
+
+  /**
+   * Franja de logos encima de los resultados: las marcas con productos en lo que
+   * se está viendo (categoría, búsqueda y precio), de la que más aporta a la que
+   * menos. Las marcadas siempre se ven, para poder quitarlas. Con una sola marca
+   * no aporta nada y no se muestra.
+   */
+  readonly brandStrip = computed<CatalogBrandStripItem[]>(() => {
+    const selected = this.selectedBrands();
+    const brands = this.brandOptions()
+      .filter(option => option.count > 0 || selected.has(option.name))
+      .sort((first, second) => second.count - first.count || first.name.localeCompare(second.name, 'es'))
+      .map(option => ({ ...option, logoUrl: this.logoByName().get(fold(option.name.trim())) ?? null }));
+
+    return brands.length > 1 || selected.size > 0 ? brands : [];
   });
 
   /** Panel de filtros en móvil. */
