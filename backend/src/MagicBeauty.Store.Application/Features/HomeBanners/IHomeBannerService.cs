@@ -34,6 +34,12 @@ public interface IHomeBannerService
         BannerImageUpload? image1280,
         CancellationToken cancellationToken);
 
+    /// <summary>Reemplaza la imagen cuadrada para celulares (la anterior se borra).</summary>
+    Task<HomeBannerDto> UploadMobileImageAsync(int id, BannerImageUpload image, CancellationToken cancellationToken);
+
+    /// <summary>Quita la imagen para celulares: el celular vuelve a mostrar la 3:1.</summary>
+    Task<HomeBannerDto> DeleteMobileImageAsync(int id, CancellationToken cancellationToken);
+
     /// <summary>Nuevo orden: deben venir todos los banners, cada uno una vez.</summary>
     Task<IReadOnlyList<HomeBannerDto>> ReorderAsync(ReorderHomeBannersRequest request, CancellationToken cancellationToken);
 }

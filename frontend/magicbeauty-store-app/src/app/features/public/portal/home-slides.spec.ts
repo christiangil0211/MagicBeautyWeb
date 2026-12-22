@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { PublicHomeBanner } from '../../../shared/models/home-banner.model';
-import { HOME_SLIDES, HomeSlide, colombiaDate, homeSlideSrcset, orderHomeSlides, slideFromBanner } from './home-slides';
+import { HOME_SLIDES, HomeSlide, colombiaDate, homeSlideMobileLink, homeSlideSrcset, orderHomeSlides, slideFromBanner } from './home-slides';
 
 describe('slideFromBanner', () => {
   const banner: PublicHomeBanner = {
@@ -15,6 +15,9 @@ describe('slideFromBanner', () => {
     imageHeight: 724,
     imageUrl768: 'https://blob/home-banners/7/a-768.webp',
     imageUrl1280: null,
+    mobileImageUrl: null,
+    mobileImageWidth: 0,
+    mobileImageHeight: 0,
     link: null,
     hotspots: [{ label: 'Ver', link: '/catalogo', left: 2, top: 80, width: 15, height: 12 }],
     mobileCtas: [],
@@ -36,6 +39,28 @@ describe('slideFromBanner', () => {
       'https://blob/home-banners/7/a-768.webp 768w, https://blob/home-banners/7/a.jpg 2172w'
     );
     expect(homeSlideSrcset(slideFromBanner({ ...banner, imageUrl768: null }))).toBe('https://blob/home-banners/7/a.jpg 2172w');
+  });
+
+  it('carries the square image for phones only when it exists', () => {
+    expect(slideFromBanner(banner).mobileImage).toBeUndefined();
+    expect(
+      slideFromBanner({ ...banner, mobileImageUrl: 'https://blob/home-banners/7/m-mobile.webp', mobileImageWidth: 1080, mobileImageHeight: 1080 }).mobileImage
+    ).toEqual({ url: 'https://blob/home-banners/7/m-mobile.webp', width: 1080, height: 1080 });
+  });
+});
+
+describe('homeSlideMobileLink', () => {
+  const base: HomeSlide = { id: 'x', name: 'x', title: 'x', image: '/x.jpg', width: 2172, height: 724, alt: 'x' };
+  const spot = { label: 'Ver catálogo', link: '/catalogo', left: 2, top: 80, width: 15, height: 12 };
+
+  it('prefers the phone link, then the whole-image link, then the first zone', () => {
+    expect(homeSlideMobileLink({ ...base, mobileCtas: [{ label: 'Cotiza', link: '/calendarios-de-adviento' }], hotspots: [spot] })?.link).toBe('/calendarios-de-adviento');
+    expect(homeSlideMobileLink({ ...base, link: { label: 'Tienda', link: '/' } })?.link).toBe('/');
+    expect(homeSlideMobileLink({ ...base, hotspots: [spot] })?.link).toBe('/catalogo');
+  });
+
+  it('leaves informative banners without a link', () => {
+    expect(homeSlideMobileLink(base)).toBeNull();
   });
 });
 

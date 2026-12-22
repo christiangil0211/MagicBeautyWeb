@@ -19,6 +19,7 @@ public sealed class BannerConfiguration : IEntityTypeConfiguration<Banner>
         builder.Property(banner => banner.ImageUrl).HasMaxLength(500);
         builder.Property(banner => banner.ImageUrl768).HasMaxLength(500);
         builder.Property(banner => banner.ImageUrl1280).HasMaxLength(500);
+        builder.Property(banner => banner.MobileImageUrl).HasMaxLength(500);
 
         builder.Property(banner => banner.LinkUrl).HasMaxLength(300);
         builder.Property(banner => banner.LinkLabel).HasMaxLength(80);

@@ -16,6 +16,9 @@ public sealed class HomeBannersController(IHomeBannerService bannerService) : Co
     /// <summary>Original (3 MB) + dos copias (1 MB cada una) + margen del formulario.</summary>
     private const long ImageRequestLimit = BannerImageRules.MaxOriginalBytes + 2 * BannerImageRules.MaxVariantBytes + 512 * 1024;
 
+    /// <summary>Imagen para celular (2 MB) + margen del formulario.</summary>
+    private const long MobileImageRequestLimit = BannerImageRules.MaxMobileBytes + 512 * 1024;
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<HomeBannerDto>>> GetAll(CancellationToken cancellationToken)
         => Ok(await bannerService.GetAllAsync(cancellationToken));
@@ -69,6 +72,21 @@ public sealed class HomeBannersController(IHomeBannerService bannerService) : Co
             medium is null ? null : new BannerImageUpload(medium, file1280!.Length),
             cancellationToken));
     }
+
+    /// <summary>file: la imagen cuadrada para celulares (ideal 1080 × 1080 px).</summary>
+    [HttpPut("{id:int}/mobile-image")]
+    [RequestSizeLimit(MobileImageRequestLimit)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MobileImageRequestLimit)]
+    public async Task<ActionResult<HomeBannerDto>> UploadMobileImage(int id, [FromForm] IFormFile file, CancellationToken cancellationToken)
+    {
+        await using var content = file.OpenReadStream();
+
+        return Ok(await bannerService.UploadMobileImageAsync(id, new BannerImageUpload(content, file.Length), cancellationToken));
+    }
+
+    [HttpDelete("{id:int}/mobile-image")]
+    public async Task<ActionResult<HomeBannerDto>> DeleteMobileImage(int id, CancellationToken cancellationToken)
+        => Ok(await bannerService.DeleteMobileImageAsync(id, cancellationToken));
 
     /// <summary>Nuevo orden del carrusel: todos los Id, del primero al último.</summary>
     [HttpPut("order")]
