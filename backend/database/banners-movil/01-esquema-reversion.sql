@@ -27,7 +27,7 @@ IF COL_LENGTH(N'dbo.HomeBanners', N'MobileImageWidth') IS NOT NULL
 IF COL_LENGTH(N'dbo.HomeBanners', N'MobileImageHeight') IS NOT NULL
     ALTER TABLE [dbo].[HomeBanners] DROP COLUMN [MobileImageHeight];
 
-DELETE FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261130130218_AddHomeBannerMobileImage';
+DELETE FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] IN (N'20261222222119_AddHomeBannerMobileImage', N'20261130130218_AddHomeBannerMobileImage');
 
 COMMIT;
 GO

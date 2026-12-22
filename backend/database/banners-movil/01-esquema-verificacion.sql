@@ -18,7 +18,7 @@ SELECT N'Columnas MobileImageWidth/MobileImageHeight (int, NOT NULL)',
             THEN N'OK' ELSE N'FALLA' END
 UNION ALL
 SELECT N'Migración EF registrada',
-       CASE WHEN EXISTS (SELECT 1 FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261130130218_AddHomeBannerMobileImage')
+       CASE WHEN EXISTS (SELECT 1 FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261222222119_AddHomeBannerMobileImage')
             THEN N'OK' ELSE N'FALLA' END;
 
 -- Recién ejecutado el 01, ningún banner tiene imagen para celular.

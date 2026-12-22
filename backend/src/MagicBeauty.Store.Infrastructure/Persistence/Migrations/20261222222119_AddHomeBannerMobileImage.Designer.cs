@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace MagicBeauty.Store.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(MagicBeautyDbContext))]
-    [Migration("20261130130218_AddHomeBannerMobileImage")]
+    [Migration("20261222222119_AddHomeBannerMobileImage")]
     partial class AddHomeBannerMobileImage
     {
         /// <inheritdoc />
@@ -755,6 +755,17 @@ namespace MagicBeauty.Store.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("ProductVariantId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("MANUAL");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");

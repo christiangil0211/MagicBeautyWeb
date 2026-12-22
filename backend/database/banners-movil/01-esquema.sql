@@ -7,7 +7,7 @@
     en producción no las usa, así que sigue funcionando después de ejecutarlo.
   - Idempotente: revisa el esquema real antes de cada paso. Se puede ejecutar
     varias veces.
-  - Registra la migración EF 20261130130218_AddHomeBannerMobileImage para que el
+  - Registra la migración EF 20261222222119_AddHomeBannerMobileImage para que el
     historial del código y la base coincidan.
 
   Después: ejecuta 01-esquema-verificacion.sql. Si todo sale OK, se puede publicar.
@@ -27,9 +27,13 @@ IF COL_LENGTH(N'dbo.HomeBanners', N'MobileImageWidth') IS NULL
 IF COL_LENGTH(N'dbo.HomeBanners', N'MobileImageHeight') IS NULL
     ALTER TABLE [dbo].[HomeBanners] ADD [MobileImageHeight] int NOT NULL CONSTRAINT [DF_HomeBanners_MobileImageHeight] DEFAULT 0;
 
-IF NOT EXISTS (SELECT 1 FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261130130218_AddHomeBannerMobileImage')
+-- Una versión anterior de este script registraba la migración como 20261130130218;
+-- se renumeró para que quede después de AddProductImageSource (ya en producción).
+DELETE FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261130130218_AddHomeBannerMobileImage';
+
+IF NOT EXISTS (SELECT 1 FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261222222119_AddHomeBannerMobileImage')
     INSERT INTO [dbo].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261130130218_AddHomeBannerMobileImage', N'10.0.8');
+    VALUES (N'20261222222119_AddHomeBannerMobileImage', N'10.0.8');
 
 COMMIT;
 GO
