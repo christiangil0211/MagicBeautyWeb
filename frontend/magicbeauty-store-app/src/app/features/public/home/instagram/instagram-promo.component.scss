@@ -1,0 +1,190 @@
+:host {
+  display: block;
+}
+
+.ig-promo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.25rem 1.5rem;
+  padding: 1.5rem 1.75rem;
+  /*
+   * Negro para que destaque sobre el fondo rosado de la tienda. Negro puro y no
+   * --mb-ink (#171717): así el fucsia del "5 % OFF" llega a 5:1 de contraste.
+   */
+  border: 1px solid #000;
+  border-radius: var(--mb-radius-lg);
+  background: #000;
+  color: var(--mb-white);
+  box-shadow: var(--mb-shadow);
+}
+
+.ig-promo__badge {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(45deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4);
+  color: var(--mb-white);
+
+  i {
+    font-size: 2rem;
+  }
+}
+
+.ig-promo__title {
+  margin: 0 0 0.35rem;
+  font-family: var(--mb-font-display);
+  font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--mb-white);
+}
+
+/* Fucsia de la marca: contraste 5:1 sobre el negro de la tarjeta. */
+.ig-promo__discount {
+  color: var(--mb-primary);
+  white-space: nowrap;
+}
+
+.ig-promo__subtitle {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--mb-zinc-300);
+
+  strong {
+    color: var(--mb-white);
+    letter-spacing: 0.04em;
+  }
+}
+
+.ig-promo__social {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+
+  a {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--mb-white);
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--mb-primary);
+      background: var(--mb-primary);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--mb-white);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.ig-promo__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ig-promo__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  /* Ancho fijo: "Copiado" o el error no mueven nada alrededor. */
+  min-width: 220px;
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid var(--mb-primary-hover);
+  border-radius: var(--mb-radius-pill);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-white);
+    outline-offset: 3px;
+  }
+}
+
+/* Fucsia oscuro: el texto blanco cumple el contraste AA. */
+.ig-promo__btn--primary {
+  background: var(--mb-primary-hover);
+  color: var(--mb-primary-contrast);
+
+  &:hover {
+    border-color: var(--mb-primary);
+    background: var(--mb-primary);
+  }
+}
+
+.ig-promo__btn--outline {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: transparent;
+  color: var(--mb-white);
+
+  &:hover {
+    border-color: var(--mb-white);
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.ig-promo__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .ig-promo {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ig-promo__actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+
+    .ig-promo__btn {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .ig-promo {
+    gap: 1rem;
+    padding: 1.25rem 1rem;
+    border-radius: var(--mb-radius);
+  }
+
+  .ig-promo__badge {
+    width: 48px;
+    height: 48px;
+
+    i {
+      font-size: 1.5rem;
+    }
+  }
+
+  .ig-promo__actions {
+    flex-direction: column;
+  }
+}

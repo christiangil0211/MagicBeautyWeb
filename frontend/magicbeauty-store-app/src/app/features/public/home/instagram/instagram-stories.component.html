@@ -1,0 +1,153 @@
+@if (state() !== 'empty') {
+  <section class="ig-stories" aria-labelledby="ig-stories-title" [attr.aria-busy]="state() === 'loading'">
+    <div class="ig-stories__card">
+      <div class="ig-stories__main">
+        <h2 id="ig-stories-title" class="ig-stories__title">Historias de Instagram</h2>
+
+        <div class="ig-stories__rail">
+          @if (canScrollPrev()) {
+            <button type="button" class="ig-stories__arrow ig-stories__arrow--prev" aria-label="Ver historias anteriores" (click)="scrollRail(-1)">
+              <i class="pi pi-angle-left" aria-hidden="true"></i>
+            </button>
+          }
+
+          @if (state() === 'loading') {
+            <!-- Mismo alto que la fila real: al llegar las historias nada se mueve. -->
+            <ul class="ig-stories__list" aria-hidden="true">
+              @for (skeleton of skeletons; track skeleton) {
+                <li class="ig-story ig-story--skeleton">
+                  <span class="ig-story__ring"><span class="ig-story__thumb"></span></span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <ul #rail class="ig-stories__list" (scroll)="updateScrollState()">
+              @for (story of stories(); track story.id; let i = $index) {
+                <li class="ig-story">
+                  <button
+                    type="button"
+                    class="ig-story__button"
+                    [attr.aria-label]="'Ver historia ' + (i + 1) + ' de ' + stories().length + (timeAgo(story) ? ', ' + timeAgo(story) : '')"
+                    [title]="timeAgo(story)"
+                    (click)="open(i, $event)">
+                    <span class="ig-story__ring">
+                      <span class="ig-story__thumb">
+                        @let preview = thumb(story);
+                        @if (preview.kind === 'image') {
+                          <img [src]="preview.src" alt="" width="88" height="88" loading="lazy" decoding="async" />
+                        } @else if (preview.kind === 'video') {
+                          <video [src]="preview.src" preload="metadata" muted [muted]="true" playsinline aria-hidden="true" tabindex="-1"></video>
+                        } @else {
+                          <i class="pi pi-instagram" aria-hidden="true"></i>
+                        }
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+
+          @if (canScrollNext()) {
+            <button type="button" class="ig-stories__arrow ig-stories__arrow--next" aria-label="Ver más historias" (click)="scrollRail(1)">
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          }
+        </div>
+
+        <p class="ig-stories__caption">Novedades de hoy</p>
+      </div>
+
+      <!-- Siempre presente: con pocas historias la tarjeta no se ve vacía. -->
+      <aside class="ig-stories__follow" aria-label="Seguir en Instagram">
+        <svg class="ig-stories__logo" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+        <p class="ig-stories__follow-title">No te pierdas ninguna novedad</p>
+        <p class="ig-stories__follow-user">&#64;{{ username }}</p>
+        <a class="ig-stories__follow-btn" [href]="profileUrl" target="_blank" rel="noopener noreferrer">Síguenos en Instagram</a>
+      </aside>
+    </div>
+  </section>
+}
+
+@if (active(); as story) {
+  <div
+    #dialog
+    class="ig-viewer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Historias de Instagram"
+    (pointerdown)="onPointerDown($event)"
+    (pointerup)="onPointerUp($event)">
+    <div class="ig-viewer__frame">
+      <div class="ig-viewer__bars" aria-hidden="true">
+        @for (item of stories(); track item.id; let i = $index) {
+          <span class="ig-viewer__bar"><span class="ig-viewer__fill" [style.transform]="'scaleX(' + fill(i) + ')'"></span></span>
+        }
+      </div>
+
+      <header class="ig-viewer__head">
+        <a class="ig-viewer__user" [href]="profileUrl" target="_blank" rel="noopener noreferrer">&#64;{{ username }}</a>
+        <span class="ig-viewer__time">{{ timeAgo(story) }}</span>
+
+        @if (playsVideo(story)) {
+          <button
+            type="button"
+            class="ig-viewer__icon"
+            [attr.aria-label]="muted() ? 'Activar sonido' : 'Silenciar'"
+            [attr.aria-pressed]="!muted()"
+            (click)="toggleMuted()">
+            <i class="pi" [class.pi-volume-off]="muted()" [class.pi-volume-up]="!muted()" aria-hidden="true"></i>
+          </button>
+        }
+
+        <button #closeButton type="button" class="ig-viewer__icon" aria-label="Cerrar historias" (click)="close()">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <div class="ig-viewer__media">
+        @if (playsVideo(story)) {
+          <video
+            #storyVideo
+            [src]="story.mediaUrl"
+            autoplay
+            muted
+            playsinline
+            [muted]="muted()"
+            (timeupdate)="onVideoProgress(storyVideo)"
+            (ended)="next()"
+            (error)="onMediaError()"></video>
+        } @else if (showsImage(story)) {
+          <img [src]="story.mediaUrl" alt="Historia de Instagram de Magic Beauty" (error)="onMediaError()" />
+        } @else {
+          <div class="ig-viewer__unavailable">
+            @if (story.thumbnailUrl) {
+              <img [src]="story.thumbnailUrl" alt="" />
+            }
+            <div class="ig-viewer__unavailable-text">
+              <p>Esta historia solo se puede ver en Instagram.</p>
+              <a class="ig-viewer__cta" [href]="story.permalink" target="_blank" rel="noopener noreferrer">
+                <i class="pi pi-instagram" aria-hidden="true"></i> Ver en Instagram
+              </a>
+            </div>
+          </div>
+        }
+
+        <button type="button" class="ig-viewer__tap ig-viewer__tap--prev" aria-label="Historia anterior" (click)="onTapZone('previous')"></button>
+        <button type="button" class="ig-viewer__tap ig-viewer__tap--next" aria-label="Historia siguiente" (click)="onTapZone('next')"></button>
+      </div>
+
+      <footer class="ig-viewer__foot">
+        <a class="ig-viewer__link" [href]="story.permalink" target="_blank" rel="noopener noreferrer">
+          Ver en Instagram <i class="pi pi-external-link" aria-hidden="true"></i>
+        </a>
+      </footer>
+
+      <p class="ig-viewer__sr" aria-live="polite">Historia {{ (activeIndex() ?? 0) + 1 }} de {{ stories().length }}</p>
+    </div>
+  </div>
+}

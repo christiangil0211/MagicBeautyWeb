@@ -75,7 +75,7 @@ export class AlegraSyncButtonComponent {
         next: (result) => {
           this.result.set(result);
           this.step.set('result');
-          if (result.created + result.updated > 0) this.synced.emit(result);
+          if (result.created + result.updated + (result.imagesImported ?? 0) > 0) this.synced.emit(result);
         },
         error: (error: HttpErrorResponse) => {
           this.errorMessage.set(

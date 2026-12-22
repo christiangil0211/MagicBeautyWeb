@@ -1,31 +1,93 @@
 <p-toast position="top-right" />
 
+<!--
+  Loader de página completa, solo en la primera visita al inicio: espera banners,
+  categorías e historias (máximo 4 s). Viene en el HTML del servidor; si el
+  JavaScript no corriera, el CSS lo oculta solo.
+-->
+@if (showPageLoader()) {
+  <div class="home-loader" animate.leave="home-loader--leaving">
+    <app-loader message="Cargando la tienda…" />
+  </div>
+}
+
 <!-- El carrusel de campañas y el h1 los pinta el portal (data.portalBanner de la ruta). -->
 
+<!-- Promoción de Instagram: fija, se dibuja en el servidor y no cambia de alto. -->
+<app-instagram-promo class="home-section" />
+
 <!--
-  Categorías marcadas como «Destacar en el inicio» en el administrador, en una sola
-  fila. La sección nunca colapsa: mientras carga muestra casillas; si el API falla,
-  tarda o no hay destacadas, las casillas quedan invisibles (conservan el alto) y
-  encima va el respaldo con el catálogo y WhatsApp.
+  Historias de las últimas 24 h. En el servidor y mientras carga reserva el alto
+  con círculos de carga; si no hay historias, desaparece sin dejar hueco.
+-->
+<app-instagram-stories />
+
+<!--
+  Todas las categorías marcadas como «Destacar en el inicio» en el administrador, sin
+  tope, en un carrusel de una fila: si caben se centran; si no, avanza solo (con
+  pausa) y se recorre con las flechas, con el dedo o con Tab. La sección nunca
+  colapsa: mientras carga muestra casillas; si el API falla, tarda o no hay
+  destacadas, las casillas quedan invisibles (conservan el alto) y encima va el
+  respaldo con el catálogo y WhatsApp.
 -->
 <section class="home-section shop-by-category" aria-labelledby="home-categories-title">
-  <h2 id="home-categories-title" class="section-title">Compra por categoría</h2>
+  <header class="shop-by-category__head">
+    <h2 id="home-categories-title" class="section-title">Compra por categoría</h2>
+    @if (categoryState() === 'ready' && categoryAutoplay.allowed && tilesOverflow()) {
+      <button
+        type="button"
+        class="tiles-carousel__toggle"
+        [attr.aria-label]="categoryAutoplay.paused() ? 'Reanudar el carrusel de categorías' : 'Pausar el carrusel de categorías'"
+        [attr.aria-pressed]="categoryAutoplay.paused()"
+        (click)="categoryAutoplay.togglePaused()">
+        <i class="pi" [class.pi-play]="categoryAutoplay.paused()" [class.pi-pause]="!categoryAutoplay.paused()" aria-hidden="true"></i>
+      </button>
+    }
+  </header>
 
   @if (categoryState() === 'ready') {
-    <div class="tiles">
-      @for (tile of visibleTiles(); track tile.id) {
-        <a class="tile" [routerLink]="categoryPath(tile.slug)">
-          <div class="tile__image">
-            @if (tile.imageUrl) {
-              <!-- alt vacío: el nombre ya está en el enlace, junto a la imagen. -->
-              <img [src]="tile.imageUrl" alt="" width="300" height="300" loading="lazy" decoding="async" />
-            } @else {
-              <div class="tile__placeholder"><i class="pi pi-image" aria-hidden="true"></i></div>
-            }
-          </div>
-          <span class="tile__name">{{ tile.name }} <i class="pi pi-angle-right" aria-hidden="true"></i></span>
-        </a>
-      }
+    <div
+      class="tiles-carousel"
+      (mouseenter)="categoryAutoplay.hovering = true"
+      (mouseleave)="categoryAutoplay.hovering = false"
+      (focusin)="categoryAutoplay.focused = true"
+      (focusout)="categoryAutoplay.focused = false"
+      (pointerdown)="categoryAutoplay.touched()"
+      (wheel)="categoryAutoplay.touched()">
+      <!-- Si todo cabe, las flechas no se ven pero guardan su lugar (sin saltos). -->
+      <button
+        type="button"
+        class="tiles-carousel__arrow"
+        [class.tiles-carousel__arrow--idle]="!tilesOverflow()"
+        aria-label="Ver categorías anteriores"
+        (click)="categoryAutoplay.scrollPage(-1)">
+        <i class="pi pi-angle-left" aria-hidden="true"></i>
+      </button>
+      <ul #tilesTrack class="tiles" aria-label="Categorías destacadas">
+        @for (tile of tiles(); track tile.id) {
+          <li>
+            <a class="tile" [routerLink]="categoryPath(tile.slug)">
+              <div class="tile__image">
+                @if (tile.imageUrl) {
+                  <!-- alt vacío: el nombre ya está en el enlace, junto a la imagen. -->
+                  <img [src]="tile.imageUrl" alt="" width="300" height="300" loading="lazy" decoding="async" />
+                } @else {
+                  <div class="tile__placeholder"><i class="pi pi-image" aria-hidden="true"></i></div>
+                }
+              </div>
+              <span class="tile__name">{{ tile.name }} <i class="pi pi-angle-right" aria-hidden="true"></i></span>
+            </a>
+          </li>
+        }
+      </ul>
+      <button
+        type="button"
+        class="tiles-carousel__arrow"
+        [class.tiles-carousel__arrow--idle]="!tilesOverflow()"
+        aria-label="Ver más categorías"
+        (click)="categoryAutoplay.scrollPage(1)">
+        <i class="pi pi-angle-right" aria-hidden="true"></i>
+      </button>
     </div>
   } @else {
     <div class="tiles-area">
@@ -48,6 +110,16 @@
     </div>
   }
 </section>
+
+<!--
+  Reels: ni el componente ni sus miniaturas se cargan hasta que la sección se acerca
+  a la pantalla. Sin reels no aparece nada (el marcador mide 1 px para poder detectarlo).
+-->
+@defer (on viewport) {
+  <app-instagram-reels />
+} @placeholder {
+  <div class="reels-placeholder" aria-hidden="true"></div>
+}
 
 <!-- Se carga al acercarse a la pantalla: el listado no compite con la imagen principal. -->
 @defer (on viewport) {
@@ -104,13 +176,8 @@
       competía con la imagen principal en celular. El marcador ocupa el mismo alto.
     -->
     @defer (on viewport) {
-      <iframe
-        [src]="mapEmbedUrl"
-        title="Mapa de Magic Beauty Cosmetics en Calle 13 # 44A - 26, Cali"
-        width="640"
-        height="420"
-        loading="lazy"
-        referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <!-- Con clave de Google Maps: el logo de la tienda como pin. Sin clave: el mapa embebido. -->
+      <app-store-map [address]="address" [directionsUrl]="directionsUrl" />
     } @placeholder {
       <div class="visit__map-placeholder" aria-hidden="true"><i class="pi pi-map-marker"></i></div>
     }

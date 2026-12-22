@@ -17,4 +17,7 @@ public sealed class ProductImageDto
     public bool IsMain { get; set; }
 
     public bool IsActive { get; set; }
+
+    /// <summary>Origen: "MANUAL" (administrador o carga inicial) o el de una integracion, como "ALEGRA".</summary>
+    public string Source { get; set; } = "MANUAL";
 }

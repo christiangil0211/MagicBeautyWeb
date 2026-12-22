@@ -51,7 +51,15 @@ public static class DependencyInjection
             }
         });
 
+        // Las fotos se descargan sin las credenciales de Alegra (viven en otro dominio).
+        services.AddHttpClient<IAlegraImageDownloader, AlegraImageDownloader>((provider, client) =>
+        {
+            var options = provider.GetRequiredService<IOptions<AlegraOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.ImageTimeoutSeconds, 5, 120));
+        });
+
         services.AddScoped<IAlegraClient>(provider => provider.GetRequiredService<AlegraClient>());
+        services.AddSingleton<AlegraImageMemory>();
         services.AddScoped<MagicBeauty.Store.Application.Features.Sales.ISalesSource, AlegraSalesSource>();
         services.AddScoped<MagicBeauty.Store.Application.Features.Customers.ICustomerImportSource, AlegraCustomerSource>();
         services.AddSingleton<AlegraSyncLock>();

@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
 import { CategoryService } from '../../core/services/category.service';
 import { CategoryMenuItem } from '../../shared/models/category.model';
-import { BRANCH_HOVER_DELAY_MS, PublicLayoutComponent } from './public-layout.component';
+import { BRANCH_HOVER_DELAY_MS, MORE_MENU_ID, PublicLayoutComponent, fitStoreMenu } from './public-layout.component';
 
 async function openMegaMenu(menu: CategoryMenuItem[]) {
   TestBed.configureTestingModule({
@@ -197,7 +197,7 @@ it('shows the category menu to visitors without the back office', async () => {
   const fixture = createPortalLayout(false, undefined, signal(false));
   await fixture.whenStable();
   const nav = fixture.nativeElement.querySelector('.store-menu') as HTMLElement;
-  const labels = Array.from(nav.querySelectorAll('.store-menu__link')).map(link => link.textContent?.replace(/\s+/g, ' ').trim());
+  const labels = Array.from(nav.querySelectorAll('.store-menu__item:not(.store-menu__item--hidden) > .store-menu__link')).map(link => link.textContent?.replace(/\s+/g, ' ').trim());
 
   expect(labels).toEqual(['Root', 'Hazte mayorista']);
   expect(fixture.nativeElement.textContent).not.toContain('Gestionar y administrar');
@@ -216,7 +216,7 @@ it('shows the menu to an administrator with the wholesale page as one more optio
   const fixture = createPortalLayout(true);
   await fixture.whenStable();
   const nav = fixture.nativeElement.querySelector('.store-menu') as HTMLElement;
-  const labels = Array.from(nav.querySelectorAll('.store-menu__link')).map(link => link.textContent?.replace(/\s+/g, ' ').trim());
+  const labels = Array.from(nav.querySelectorAll('.store-menu__item:not(.store-menu__item--hidden) > .store-menu__link')).map(link => link.textContent?.replace(/\s+/g, ' ').trim());
 
   expect(labels).toEqual(['Root', 'Hazte mayorista', 'Gestionar y administrar']);
   expect(nav.querySelector('.store-menu__link--portal')?.getAttribute('href')).toBe('/mayoristas');
@@ -312,5 +312,60 @@ it('offers a recursive expandable mobile category tree and links for every level
   (branches[0].querySelector('summary') as HTMLElement).click();
   expect(branches[0].open).toBe(false);
   expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+  fixture.destroy();
+});
+
+describe('fitStoreMenu', () => {
+  const widths = { categories: [150, 120, 140], fixed: 160, more: 80, adminFull: 0, adminCompact: 0 };
+
+  it('deja todo en la barra cuando cabe', () => {
+    expect(fitStoreMenu({ ...widths, available: 1000 })).toEqual({ visibleCategories: 3, compactAdmin: false });
+  });
+
+  it('pasa a "Más" las categorías del final que no caben', () => {
+    // Todo suma 570; con "Más": 160 + 80 + 150 + 120 = 510 y la tercera (140) ya no cabe.
+    expect(fitStoreMenu({ ...widths, available: 550 })).toEqual({ visibleCategories: 2, compactAdmin: false });
+  });
+
+  it('reduce el back office a su engranaje antes de mover categorías', () => {
+    const admin = { ...widths, adminFull: 260, adminCompact: 60 };
+    expect(fitStoreMenu({ ...admin, available: 900 })).toEqual({ visibleCategories: 3, compactAdmin: false });
+    expect(fitStoreMenu({ ...admin, available: 700 })).toEqual({ visibleCategories: 3, compactAdmin: true });
+    expect(fitStoreMenu({ ...admin, available: 500 })).toEqual({ visibleCategories: 1, compactAdmin: true });
+  });
+});
+
+it('muestra en "Más" las categorías que no caben en la barra', async () => {
+  const menu: CategoryMenuItem[] = [
+    { id: 1, name: 'Maquillaje', slug: 'maquillaje', children: [] },
+    { id: 2, name: 'Accesorios', slug: 'accesorios', children: [] }
+  ] as CategoryMenuItem[];
+  TestBed.configureTestingModule({
+    imports: [PublicLayoutComponent],
+    providers: [provideRouter([]),
+      { provide: AuthService, useValue: {
+        canManageStore: signal(false), isAuthenticated: signal(false), session: signal(null), ensureSession: () => of(null),
+        priceAudienceKey: signal('anonymous')
+      } },
+      { provide: CategoryService, useValue: { getMenu: () => of(menu) } }
+    ]
+  });
+  const fixture = TestBed.createComponent(PublicLayoutComponent);
+  await fixture.whenStable();
+  const element: HTMLElement = fixture.nativeElement;
+  const more = () => element.querySelector('.store-menu__item--more')!;
+
+  expect(more().classList).toContain('store-menu__item--hidden');
+
+  fixture.componentInstance.visibleCategoryCount.set(1);
+  fixture.componentInstance.openMegaMenu(MORE_MENU_ID);
+  fixture.detectChanges();
+
+  const categories = element.querySelectorAll('.store-menu__item--category');
+  expect(categories[0].classList).not.toContain('store-menu__item--hidden');
+  expect(categories[1].classList).toContain('store-menu__item--hidden');
+  expect(more().classList).not.toContain('store-menu__item--hidden');
+  expect(more().querySelector('.nav-dropdown')?.textContent).toContain('Accesorios');
+  expect(more().querySelector('.nav-dropdown')?.textContent).not.toContain('Maquillaje');
   fixture.destroy();
 });

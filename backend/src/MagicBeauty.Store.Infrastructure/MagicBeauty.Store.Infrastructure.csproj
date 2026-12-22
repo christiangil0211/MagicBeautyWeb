@@ -1,5 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    HttpClient tipado (Instagram): el mismo mecanismo que la integracion Alegra.
+    El framework compartido ya trae Microsoft.Extensions.Identity.Core (IdentityPasswordHasher).
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="MagicBeauty.Store.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\MagicBeauty.Store.Domain\MagicBeauty.Store.Domain.csproj" />
     <ProjectReference Include="..\MagicBeauty.Store.Application\MagicBeauty.Store.Application.csproj" />
@@ -13,7 +22,6 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.8" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.8" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
   </ItemGroup>
 

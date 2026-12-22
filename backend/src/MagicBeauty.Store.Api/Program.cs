@@ -155,6 +155,9 @@ app.MapControllers();
 // Integracion Alegra (desmontable): sus rutas solo para administradores.
 app.MapAlegraIntegration().RequireAuthorization(AuthorizationPolicies.StoreAdmin);
 
+// Sin token de Instagram la tienda funciona, pero sin historias ni reels: se avisa una vez.
+MagicBeauty.Store.Infrastructure.DependencyInjection.WarnIfInstagramUnconfigured(app.Services, app.Logger);
+
 // Primer ADMIN de una base nueva: solo Development y solo con BootstrapAdmin configurado.
 await app.BootstrapAdminAsync();
 

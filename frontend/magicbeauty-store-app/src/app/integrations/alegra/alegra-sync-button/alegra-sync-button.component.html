@@ -25,8 +25,9 @@
           </p>
           <ul>
             <li><i class="pi pi-tag" aria-hidden="true"></i> Nombre, descripción y estado (activo / inactivo).</li>
-            <li><i class="pi pi-dollar" aria-hidden="true"></i> Precio de la lista configurada.</li>
+            <li><i class="pi pi-dollar" aria-hidden="true"></i> Precios de cada lista de Alegra configurada (detal, por mayor…). Si una lista no trae precio, se conserva el de la tienda.</li>
             <li><i class="pi pi-box" aria-hidden="true"></i> Inventario (los productos con tonos no se tocan).</li>
+            <li><i class="pi pi-image" aria-hidden="true"></i> Foto principal de Alegra para los productos que no tienen imagen, y la cambia si cambió en Alegra. Las imágenes subidas en la tienda no se tocan.</li>
             <li><i class="pi pi-plus-circle" aria-hidden="true"></i> Las referencias que no existan se crean <strong>inactivas</strong> para revisarlas.</li>
           </ul>
         </div>
@@ -43,7 +44,40 @@
             <div class="alegra-stat"><strong>{{ summary.unchanged }}</strong><span>sin cambios</span></div>
             <div class="alegra-stat" [class.alegra-stat--warn]="summary.skipped > 0"><strong>{{ summary.skipped }}</strong><span>omitidos</span></div>
             <div class="alegra-stat" [class.alegra-stat--error]="summary.failed > 0"><strong>{{ summary.failed }}</strong><span>con error</span></div>
+            @if (summary.imagesImported) {
+              <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.imagesImported }}</strong><span>fotos traídas</span></div>
+            }
+            @if (summary.imagesReplaced) {
+              <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.imagesReplaced }}</strong><span>fotos cambiadas</span></div>
+            }
+            @if (summary.imagesRemoved) {
+              <div class="alegra-stat alegra-stat--warn"><strong>{{ summary.imagesRemoved }}</strong><span>fotos de otro producto quitadas</span></div>
+            }
+            @if (summary.brandsUpdated) {
+              <div class="alegra-stat alegra-stat--ok"><strong>{{ summary.brandsUpdated }}</strong><span>marcas corregidas</span></div>
+            }
+            @if (summary.productsWithoutImage) {
+              <div class="alegra-stat alegra-stat--warn"><strong>{{ summary.productsWithoutImage }}</strong><span>sin imagen</span></div>
+            }
           </div>
+
+          @if (summary.prices?.length) {
+            <table class="alegra-prices" aria-label="Precios por lista de Alegra">
+              <thead>
+                <tr><th scope="col">Precio</th><th scope="col">Actualizados</th><th scope="col">Creados</th><th scope="col">Sin precio en Alegra</th></tr>
+              </thead>
+              <tbody>
+                @for (price of summary.prices; track price.priceTypeCode) {
+                  <tr>
+                    <th scope="row">{{ price.priceTypeName }} <small>(lista {{ price.priceListId }})</small></th>
+                    <td>{{ price.updated }}</td>
+                    <td>{{ price.created }}</td>
+                    <td [class.alegra-prices--warn]="price.missing > 0">{{ price.missing }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
 
           @if (summary.linked > 0) {
             <p class="alegra-note">
@@ -56,7 +90,7 @@
           @if (summary.created > 0) {
             <p class="alegra-note">
               <i class="pi pi-info-circle" aria-hidden="true"></i>
-              Los productos creados quedaron inactivos: asígnales categorías e imágenes y actívalos.
+              Los productos creados quedaron inactivos: asígnales categorías, revisa su imagen y actívalos.
             </p>
           }
 

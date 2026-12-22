@@ -297,7 +297,10 @@ public sealed class CategoryService(ICategoryRepository categoryRepository, IFil
                 ?? throw new InvalidOperationException("La categoría padre no existe.");
             level++;
         }
-        if ((kind == "home" && level > 0) || (kind == "image" && level > 1))
+        // La imagen del inicio es la de la tarjeta de "Compra por categoría": la
+        // llevan las principales y cualquier subcategoría destacada en el inicio.
+        var homeAllowed = level == 0 || category.ShowInHome;
+        if ((kind == "home" && !homeAllowed) || (kind == "image" && level > 1))
             throw new InvalidOperationException($"El tipo de imagen '{kind}' no está permitido para una categoría de nivel {level}.");
     }
 

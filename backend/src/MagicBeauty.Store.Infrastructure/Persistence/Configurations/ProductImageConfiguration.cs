@@ -20,6 +20,15 @@ public sealed class ProductImageConfiguration : IEntityTypeConfiguration<Product
         builder.Property(image => image.AltText)
             .HasMaxLength(200);
 
+        // Con valor por defecto: las imagenes existentes y el codigo anterior quedan como manuales.
+        builder.Property(image => image.Source)
+            .HasMaxLength(20)
+            .IsRequired()
+            .HasDefaultValue(ProductImageSources.Manual);
+
+        builder.Property(image => image.SourceReference)
+            .HasMaxLength(300);
+
         builder.Property(image => image.CreatedAt)
             .IsRequired();
 

@@ -1,0 +1,74 @@
+@if (reels().length > 0) {
+  <section class="ig-reels" aria-labelledby="ig-reels-title">
+    <header class="ig-reels__head">
+      <h2 id="ig-reels-title" class="ig-reels__title">Reels</h2>
+      <a class="ig-reels__profile" [href]="profileUrl" target="_blank" rel="noopener noreferrer">&#64;{{ username }}</a>
+    </header>
+
+    <ul class="ig-reels__list">
+      @for (reel of reels(); track reel.id) {
+        <li class="ig-reel">
+          @let preview = thumb(reel);
+          <ng-template #cardBody>
+            <span class="ig-reel__media">
+              @if (preview.kind === 'image') {
+                <img [src]="preview.src" alt="" width="180" height="320" loading="lazy" decoding="async" />
+              } @else if (preview.kind === 'video') {
+                <video [src]="preview.src" preload="metadata" muted [muted]="true" playsinline aria-hidden="true" tabindex="-1"></video>
+              } @else {
+                <i class="pi pi-instagram ig-reel__placeholder" aria-hidden="true"></i>
+              }
+              <span class="ig-reel__play" aria-hidden="true"><i class="pi pi-play"></i></span>
+            </span>
+            @if (caption(reel)) {
+              <span class="ig-reel__caption">{{ caption(reel) }}</span>
+            }
+          </ng-template>
+
+          @if (reel.mediaUrl) {
+            <button
+              type="button"
+              class="ig-reel__card"
+              [attr.aria-label]="'Reproducir reel' + (caption(reel) ? ': ' + caption(reel) : '')"
+              (click)="play(reel, $event)">
+              <ng-container [ngTemplateOutlet]="cardBody" />
+            </button>
+          } @else {
+            <!-- Sin video disponible (derechos de autor): se ve en Instagram. -->
+            <a
+              class="ig-reel__card"
+              [href]="reel.permalink"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="'Ver reel en Instagram' + (caption(reel) ? ': ' + caption(reel) : '')">
+              <ng-container [ngTemplateOutlet]="cardBody" />
+            </a>
+          }
+        </li>
+      }
+    </ul>
+
+    <div class="ig-reels__follow">
+      <a class="ig-reels__btn" [href]="profileUrl" target="_blank" rel="noopener noreferrer">
+        <i class="pi pi-instagram" aria-hidden="true"></i> Seguir a &#64;{{ username }}
+      </a>
+    </div>
+  </section>
+}
+
+@if (playing(); as reel) {
+  <div #dialog class="ig-reel-modal" role="dialog" aria-modal="true" aria-label="Reel de Instagram" (click)="onBackdropClick($event)">
+    <div class="ig-reel-modal__frame">
+      <button #closeButton type="button" class="ig-reel-modal__close" aria-label="Cerrar reel" (click)="close()">
+        <i class="pi pi-times" aria-hidden="true"></i>
+      </button>
+
+      <!-- [muted] como propiedad: el atributo agregado por Angular no silencia el video y el navegador bloquearía el autoplay. -->
+      <video [src]="reel.mediaUrl" [poster]="reel.thumbnailUrl ?? ''" controls autoplay muted [muted]="true" playsinline preload="metadata"></video>
+
+      <a class="ig-reel-modal__link" [href]="reel.permalink" target="_blank" rel="noopener noreferrer">
+        Ver en Instagram <i class="pi pi-external-link" aria-hidden="true"></i>
+      </a>
+    </div>
+  </div>
+}

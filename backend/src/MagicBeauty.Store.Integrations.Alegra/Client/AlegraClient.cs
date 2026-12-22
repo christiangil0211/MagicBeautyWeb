@@ -12,11 +12,18 @@ public interface IAlegraClient
 {
     /// <summary>Todos los items de Alegra, recorriendo las paginas.</summary>
     Task<IReadOnlyList<AlegraItem>> GetItemsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Detalle de un item con sus fotos (URLs recien firmadas); null si ya no existe.</summary>
+    Task<AlegraItem?> GetItemWithImagesAsync(string id, CancellationToken cancellationToken);
 }
 
 /// <summary>Error al hablar con Alegra; su mensaje se puede mostrar al administrador.</summary>
-public sealed class AlegraException(string message, Exception? innerException = null)
-    : Exception(message, innerException);
+public sealed class AlegraException(string message, Exception? innerException = null, bool rateLimited = false)
+    : Exception(message, innerException)
+{
+    /// <summary>Alegra limito las consultas (HTTP 429): conviene no insistir en esta corrida.</summary>
+    public bool RateLimited { get; } = rateLimited;
+}
 
 /// <summary>
 /// Cliente HTTP de la API de Alegra (autenticacion basica correo:token, la
@@ -51,6 +58,9 @@ public sealed class AlegraClient(
 
         throw new AlegraException("Alegra devolvió más páginas de las esperadas. Revisa la configuración de la integración.");
     }
+
+    public Task<AlegraItem?> GetItemWithImagesAsync(string id, CancellationToken cancellationToken) =>
+        GetJsonAsync<AlegraItem>($"items/{Uri.EscapeDataString(id)}?fields=images", cancellationToken, notFoundIsNull: true);
 
     internal Task<List<AlegraInvoice>> GetInvoicesAsync(
         DateOnly from, DateOnly through, int offset, int limit, CancellationToken cancellationToken) =>
@@ -108,7 +118,10 @@ public sealed class AlegraClient(
         }
     }
 
-    private async Task<List<AlegraItem>> GetPageAsync(string path, CancellationToken cancellationToken)
+    private async Task<List<AlegraItem>> GetPageAsync(string path, CancellationToken cancellationToken) =>
+        await GetJsonAsync<List<AlegraItem>>(path, cancellationToken, notFoundIsNull: false) ?? [];
+
+    private async Task<T?> GetJsonAsync<T>(string path, CancellationToken cancellationToken, bool notFoundIsNull) where T : class
     {
         HttpResponseMessage response;
 
@@ -135,7 +148,12 @@ public sealed class AlegraClient(
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                throw new AlegraException("Alegra limitó las consultas por ahora. Inténtalo de nuevo en unos minutos.");
+                throw new AlegraException("Alegra limitó las consultas por ahora. Inténtalo de nuevo en unos minutos.", rateLimited: true);
+            }
+
+            if (notFoundIsNull && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return null;
             }
 
             if (!response.IsSuccessStatusCode)
@@ -146,7 +164,7 @@ public sealed class AlegraClient(
 
             try
             {
-                return await response.Content.ReadFromJsonAsync<List<AlegraItem>>(JsonOptions, cancellationToken) ?? [];
+                return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
             }
             catch (JsonException exception)
             {

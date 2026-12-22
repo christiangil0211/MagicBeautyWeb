@@ -11,6 +11,46 @@
   padding-top: 3.5rem;
 }
 
+/*
+ * Loader de página completa (primera visita al inicio). Opaco: tapa el carrusel y
+ * el encabezado mientras carga lo visible. Respaldo: si el JavaScript no corre,
+ * se oculta solo a los 6 s (Angular lo quita antes, a los 4 s como máximo).
+ */
+.home-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: var(--mb-bg-store);
+  cursor: wait;
+  animation: home-loader-failsafe 0.3s ease 6s forwards;
+  transition: opacity 0.3s ease;
+}
+
+/* Al terminar se desvanece (animate.leave). */
+.home-loader--leaving {
+  opacity: 0;
+}
+
+@keyframes home-loader-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+/* La promoción va pegada al título del portal: menos aire arriba que las demás secciones. */
+app-instagram-promo.home-section {
+  padding-top: 1.5rem;
+}
+
+/* Marcador de los reels: 1 px para que @defer (on viewport) lo detecte sin dejar hueco. */
+.reels-placeholder {
+  height: 1px;
+}
+
 .section-title {
   margin: 0 0 1.5rem;
   font-family: var(--mb-font-display);
@@ -67,24 +107,108 @@
   }
 }
 
-/* ===== Compra por categoría: una sola fila; en pantallas angostas se desliza ===== */
+/* ===== Compra por categoría: carrusel de una fila con todas las destacadas ===== */
+.shop-by-category__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+
+  .section-title {
+    margin: 0;
+  }
+}
+
 /*
  * Ancho fijo por casilla: con pocas categorías no se estiran a media pantalla, y
- * las casillas de carga miden lo mismo que las reales (sin salto al llegar).
+ * las casillas de carga miden lo mismo que las reales (sin salto al llegar). Si
+ * caben, van centradas; si no, la fila se desliza (`safe` evita que el centrado
+ * deje casillas fuera de alcance a la izquierda).
  */
 .tiles {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 148px;
+  justify-content: safe center;
   gap: 1rem;
+  margin: 0;
+  padding: 0.25rem 0.25rem 0.5rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
+  list-style: none;
   scroll-snap-type: x mandatory;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > li {
+    scroll-snap-align: start;
+  }
+}
+
+.tiles-carousel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  .tiles {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Mismas flechas y pausa que los demás carruseles del inicio. */
+.tiles-carousel__arrow,
+.tiles-carousel__toggle {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--mb-border);
+  border-radius: 999px;
+  background: var(--mb-surface);
+  color: var(--mb-heading);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--mb-primary-hover);
+    color: var(--mb-primary-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-primary-hover);
+    outline-offset: 2px;
+  }
+}
+
+.tiles-carousel__arrow {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  /* Centradas sobre la imagen, no sobre imagen + nombre. */
+  margin-bottom: 2rem;
+}
+
+.tiles-carousel__arrow--idle {
+  visibility: hidden;
+}
+
+.tiles-carousel__toggle {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  font-size: 0.75rem;
+}
+
+/* Celular: se desliza con el dedo; las flechas solo quitarían espacio. */
+@media (max-width: 640px) {
+  .tiles-carousel__arrow {
+    display: none;
+  }
 }
 
 .tile {
-  scroll-snap-align: start;
+  display: block;
   color: inherit;
   text-align: center;
   text-decoration: none;
@@ -257,7 +381,7 @@
   border-radius: var(--mb-radius);
   background: var(--mb-surface-2);
 
-  iframe,
+  app-store-map,
   .visit__map-placeholder {
     display: block;
     width: 100%;
@@ -381,7 +505,7 @@
   }
 
   .visit__map,
-  .visit__map iframe,
+  .visit__map app-store-map,
   .visit__map .visit__map-placeholder {
     min-height: 260px;
   }

@@ -1,0 +1,194 @@
+:host {
+  display: block;
+  margin-bottom: 1.25rem;
+}
+
+.brand-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/*
+ * Casillas de ancho fijo: con pocas marcas no se estiran. Si caben van a la
+ * izquierda, alineadas con los resultados; si no, la fila se desliza.
+ */
+.brand-strip__track {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: 104px;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.25rem 0.25rem 0.5rem;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > li {
+    display: flex;
+    scroll-snap-align: start;
+  }
+}
+
+.brand-chip {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mb-text);
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover .brand-chip__logo {
+    border-color: var(--mb-primary-hover);
+    box-shadow: var(--mb-shadow-soft);
+  }
+
+  &:hover .brand-chip__name {
+    color: var(--mb-primary-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    .brand-chip__logo {
+      outline: 3px solid var(--mb-primary-hover);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.brand-chip__logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0.6rem;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mb-radius);
+  background: var(--mb-surface);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+/* Marca sin logo: su nombre ocupa el lugar del logo. */
+.brand-chip__initials {
+  color: var(--mb-heading);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.brand-chip__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Marca usada como filtro. */
+.brand-chip--selected {
+  .brand-chip__logo {
+    border: 2px solid var(--mb-primary);
+    background: var(--mb-primary-soft);
+  }
+
+  .brand-chip__name {
+    color: var(--mb-primary-hover);
+    font-weight: 700;
+  }
+}
+
+.brand-chip__check {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: var(--mb-primary);
+  color: var(--mb-primary-contrast);
+  font-size: 0.65rem;
+}
+
+.brand-chip--all {
+  .brand-chip__logo {
+    border-style: dashed;
+    color: var(--mb-primary-hover);
+    font-size: 1.4rem;
+  }
+
+  .brand-chip__name {
+    font-weight: 600;
+  }
+}
+
+/* Mismas flechas que los carruseles del inicio; centradas sobre el logo. */
+.brand-strip__arrow {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--mb-border);
+  border-radius: 999px;
+  background: var(--mb-surface);
+  color: var(--mb-heading);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--mb-primary-hover);
+    color: var(--mb-primary-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mb-primary-hover);
+    outline-offset: 2px;
+  }
+}
+
+/* Si todo cabe, las flechas no se ven ni se enfocan. */
+.brand-strip__arrow--idle {
+  display: none;
+}
+
+/* Celular: se desliza con el dedo; las flechas solo quitarían espacio. */
+@media (max-width: 640px) {
+  .brand-strip__track {
+    grid-auto-columns: 84px;
+    gap: 0.6rem;
+  }
+
+  .brand-strip__arrow {
+    display: none;
+  }
+}

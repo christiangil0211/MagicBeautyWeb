@@ -31,10 +31,11 @@ de un producto solo se carga cuando algo difiere.
 |---|---|
 | Nombre y descripción | Se sobrescriben si Alegra trae un valor (si viene vacío, se conserva el de la tienda). |
 | Estado | `inactive` en Alegra desactiva el producto; `active` lo activa. |
-| Precio | El de la lista `PriceListId` reemplaza el tipo de precio `PriceTypeCode` (vacío = el predeterminado). Los demás tipos de precio se conservan. |
+| Precios | Cada lista de Alegra se asigna **por su id** a un tipo de precio de la tienda (`PriceLists`). Por cada tipo mapeado: si Alegra trae precio (> 0), se actualiza o se crea; si no lo trae, se conserva el de la tienda y queda un aviso. Los tipos de precio no mapeados no se tocan. Cambiar un precio actualiza la fecha del producto. |
+| Fotos | **Alegra manda.** Producto sin imagen principal: se trae la foto favorita de Alegra (o la primera) y se guarda con origen `ALEGRA`, el id de la foto y el nombre de Alegra como texto alternativo. Si la principal vino de Alegra y allí cambió, se reemplaza y se borra la anterior (registro y archivo). Si la principal **no** vino de Alegra (subida en el administrador o de la carga inicial, `MANUAL`) y el ítem tiene foto en Alegra, la de Alegra la reemplaza y la anterior se borra, junto con las fotos generales del producto anterior. Si Alegra no tiene foto, la manual se conserva, salvo que sea **de otro producto**: su texto alternativo (el nombre del producto al subirla) ya no coincide con el nombre de Alegra; entonces se quita y el producto queda sin imagen hasta que la tenga en Alegra. Las fotos de tonos no se tocan. Cada producto que queda sin imagen se reporta con su motivo. |
 | Inventario | La existencia de la variante única queda igual a `availableQuantity` de Alegra, con un movimiento `ADJUSTMENT` ("Sincronización con Alegra"). Los productos **con tonos** no se tocan (se avisa en el resumen). |
-| Referencias nuevas | Se crean **inactivas**, sin tonos y **sin marca** (`BrandId` NULL), para que el administrador les ponga marca, categorías e imágenes. |
-| Marca | La decide solo la tienda (Admin › Marcas o la ficha del producto). La sincronización **nunca crea ni cambia** una marca. |
+| Referencias nuevas | Se crean **inactivas** y sin tonos, con la marca deducida del nombre (o sin marca), para que el administrador les ponga categorías e imágenes. |
+| Marca | Alegra no trae la marca, pero sus nombres la llevan al final ("LIP GLOSS SWEET CREAMY TRENDY"). En cada corrida, si el nombre de Alegra **termina** en el nombre de una marca activa de la tienda (sin importar tildes, signos ni mayúsculas), el producto queda con esa marca; si termina en dos (HAIR y MAGIC HAIR), gana la más larga. Sin coincidencia se conserva la de la tienda. El comodín "Sin marca" nunca se asigna y la sincronización **nunca crea** marcas: una marca nueva se crea en Admin › Marcas y la siguiente corrida la asigna. |
 
 Se omiten (y se reportan) los ítems sin referencia, con un formato de referencia
 distinto al de la tienda o repetidos. Un error en un producto no detiene a los demás.
@@ -44,11 +45,16 @@ Los datos de la tienda pasan por los servicios de `Application` (`IProductServic
 `IBrandService`, `IPriceTypeService`): la integración no toca las tablas ni las entidades
 de la tienda. Lo único que guarda es su propia tabla de vínculos, en el esquema `alegra`.
 
-### Marca (a futuro)
+### Por qué Alegra manda en foto y marca
 
-Alegra hoy no trae la marca del ítem. Si en el futuro la trajera, **solo se usaría para llenar
-la marca cuando el producto no tenga una** (`BrandId` NULL). Nunca reemplazaría la marca que
-la tienda ya asignó. No está implementado: queda anotado como regla para cuando exista.
+En Alegra una referencia puede pasar a otro producto (BRI057 era "LIP OIL COCONUT KISS BEAUTY"
+y hoy es "LIP GLOSS SWEET CREAMY TRENDY"). La sincronización cruza por el id del ítem, así que
+el nombre y los precios se actualizaban, pero la foto de la carga inicial y la marca quedaban
+del producto anterior. Ahora la foto la decide Alegra y la marca, el final del nombre de Alegra.
+
+Orden del cupo de fotos (`MaxImagesPerRun`): primero los productos sin imagen, luego las fotos
+de otro producto y al final las demás revisiones, empezando por las revisadas hace más tiempo.
+Una foto de otro producto que no alcanza el cupo queda avisada en el resumen.
 
 
 ## Base de datos (esquema `alegra`)
@@ -82,11 +88,35 @@ Sección `Integrations:Alegra` (en Azure: `Integrations__Alegra__Token`, etc.):
     "Enabled": true,
     "Email": "correo-de-la-cuenta@alegra",
     "Token": "token-de-la-api",
-    "PriceListId": 1,
-    "PriceTypeCode": ""
+    "PriceLists": [
+      { "PriceListId": 1, "PriceTypeCode": "RETAIL" },
+      { "PriceListId": 2, "PriceTypeCode": "WHOLESALE" }
+    ]
   }
 }
 ```
+
+`PriceLists` asigna cada lista de precios de Alegra (por su **id**, en Alegra ›
+Inventario › Listas de precios) a un tipo de precio de la tienda (por su código).
+En la cuenta de Magic Beauty: lista 1 = General (Detal) y lista 2 = "Mayorista"
+(tipo `amount`: Alegra trae el precio ya calculado en cada ítem). Alegra envía
+`idPriceList` como texto ("2") o número; los dos se comparan bien con el id configurado.
+Un mapeo con id 0 o negativo se ignora y se avisa en el resumen.
+
+Inventario: se usa `inventory.availableQuantity`, el **total de todas las bodegas**
+(p. ej. BodegaPasoancho + Principal), no una bodega en particular. Un valor negativo se
+guarda como 0 y queda un aviso.
+
+Fotos: la imagen principal es la de `images[].favorite = true` o, si no hay, la primera.
+Se guarda su `images[].id` como referencia; la URL nunca se usa para comparar (lleva
+firma y vencimiento). Una foto sin id se trae, pero no se puede detectar si cambió.
+
+Para un tipo de precio nuevo (p. ej. distribuidor) basta con agregar una entrada. En
+Azure: `Integrations__Alegra__PriceLists__0__PriceListId`, `..._0__PriceTypeCode`,
+`..._1__PriceListId`, etc.
+
+Si `PriceLists` está vacía se usa la configuración antigua de una sola lista:
+`PriceListId` (por defecto 1) → `PriceTypeCode` (vacío = el tipo predeterminado).
 
 El correo y el token son secretos: van en `appsettings.{Ambiente}.json` (no
 versionado) o en la configuración de la App Service, nunca en el repositorio.

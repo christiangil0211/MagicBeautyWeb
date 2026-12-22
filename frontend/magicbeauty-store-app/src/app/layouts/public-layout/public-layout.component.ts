@@ -1,5 +1,17 @@
 import { DOCUMENT, NgTemplateOutlet, isPlatformBrowser } from '@angular/common';
-import { Component, DestroyRef, PLATFORM_ID, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  PLATFORM_ID,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -12,6 +24,7 @@ import { PORTAL_MENU_LABEL, PORTAL_TABS, WHOLESALE_PATH } from '../../features/p
 import { CategoryMenuItem } from '../../shared/models/category.model';
 import { SearchBoxComponent } from '../../shared/components/search-box/search-box.component';
 import { WhatsappButtonComponent } from '../../shared/components/whatsapp-button/whatsapp-button.component';
+import { SocialButtonsComponent } from '../../shared/components/social-buttons/social-buttons.component';
 import { AccountAdminLink, AccountPanelComponent } from './account-panel/account-panel.component';
 
 /**
@@ -36,6 +49,48 @@ const ADMIN_LINKS: AccountAdminLink[] = [
  */
 export const BRANCH_HOVER_DELAY_MS = 150;
 
+/** Id del desplegable "Más" en `openMenuId` (las categorías tienen ids positivos). */
+export const MORE_MENU_ID = -1;
+
+/** Anchos (px) de lo que va en la barra del menú, medidos en el navegador. */
+export interface StoreMenuWidths {
+  /** Espacio útil de la barra. */
+  available: number;
+  /** Cada categoría de primer nivel, en orden. */
+  categories: number[];
+  /** "Hazte mayorista": siempre visible. */
+  fixed: number;
+  /** El botón "Más". */
+  more: number;
+  /** Back office con texto y solo con el engranaje (0 si no hay sesión de administrador). */
+  adminFull: number;
+  adminCompact: number;
+}
+
+/**
+ * Decide qué cabe en una línea: primero todo; luego el back office solo con su
+ * engranaje; y si aún no cabe, las categorías del final pasan a "Más".
+ */
+export function fitStoreMenu(widths: StoreMenuWidths): { visibleCategories: number; compactAdmin: boolean } {
+  const { available, categories, fixed, more, adminFull, adminCompact } = widths;
+  const allCategories = categories.reduce((sum, width) => sum + width, 0);
+
+  if (allCategories + fixed + adminFull <= available) {
+    return { visibleCategories: categories.length, compactAdmin: false };
+  }
+  if (allCategories + fixed + adminCompact <= available) {
+    return { visibleCategories: categories.length, compactAdmin: adminCompact > 0 };
+  }
+
+  let used = fixed + adminCompact + more;
+  let visibleCategories = 0;
+  while (visibleCategories < categories.length && used + categories[visibleCategories] <= available) {
+    used += categories[visibleCategories];
+    visibleCategories++;
+  }
+  return { visibleCategories, compactAdmin: adminCompact > 0 };
+}
+
 
 @Component({
   selector: 'app-public-layout',
@@ -46,7 +101,8 @@ export const BRANCH_HOVER_DELAY_MS = 150;
     RouterLinkActive,
     AccountPanelComponent,
     SearchBoxComponent,
-    WhatsappButtonComponent
+    WhatsappButtonComponent,
+    SocialButtonsComponent
   ],
   templateUrl: './public-layout.component.html',
   styleUrl: './public-layout.component.scss'
@@ -92,6 +148,16 @@ export class PublicLayoutComponent {
   readonly expandedChildIds = signal<Set<number>>(new Set());
   readonly isMobileMenuOpen = signal(false);
   readonly isMobileSearchOpen = signal(false);
+
+  readonly moreMenuId = MORE_MENU_ID;
+  /** Categorías que caben en la barra; las demás van en "Más". Sin medir, todas. */
+  readonly visibleCategoryCount = signal(Number.POSITIVE_INFINITY);
+  /** El back office muestra solo su engranaje para dejar sitio a las categorías. */
+  readonly compactAdmin = signal(false);
+  readonly overflowCategories = computed(() => this.menu().slice(this.visibleCategoryCount()));
+  /** "Más" se marca activo si la categoría abierta quedó dentro de él. */
+  readonly isOverflowActive = computed(() => this.overflowCategories().some(item => this.isCategoryActive(item)));
+  private readonly storeMenu = viewChild<ElementRef<HTMLElement>>('storeMenu');
 
   /** Lo buscado en /catalogo?q=, para que la caja muestre la búsqueda vigente. */
   readonly searchTerm = signal('');
@@ -147,6 +213,7 @@ export class PublicLayoutComponent {
     // El menú de categorías lo ven todos, con o sin sesión. Solo se pide en el
     // navegador: el HTML prerenderizado no consulta la API ni congela el menú.
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      this.watchMenuWidth();
       this.categoryService.getMenu().subscribe({
         next: menu => this.menu.set(menu),
         // Si la API no responde, la tienda sigue navegable sin el menú de categorías.
@@ -333,6 +400,74 @@ export class PublicLayoutComponent {
     this.resizedSinceMove = false;
     this.switchPoint = null;
     this.pointer = null;
+  }
+
+  /**
+   * Vuelve a repartir el menú cuando cambia el ancho de la barra o de cualquiera de
+   * sus elementos (la letra escala con la ventana, llegan las categorías, cambia la
+   * sesión o carga la fuente).
+   */
+  private watchMenuWidth(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => this.fitMenu());
+    inject(DestroyRef).onDestroy(() => observer.disconnect());
+
+    afterRenderEffect(() => {
+      // Se vuelve a observar cada vez que cambian los elementos de la barra.
+      this.menu();
+      this.canManageStore();
+      const nav = this.storeMenu()?.nativeElement;
+      observer.disconnect();
+      if (!nav) return;
+      observer.observe(nav);
+      Array.from(nav.children).forEach(child => observer.observe(child));
+    });
+  }
+
+  private fitMenu(): void {
+    const nav = this.storeMenu()?.nativeElement;
+    // Oculta (en móvil va el menú lateral): no hay nada que repartir.
+    if (!nav || nav.clientWidth === 0) return;
+
+    const outerWidth = (element: Element | null) => {
+      if (!element) return 0;
+      const style = getComputedStyle(element);
+      return element.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
+    };
+    const navStyle = getComputedStyle(nav);
+    // 1px de holgura para redondeos de subpíxel.
+    const available = nav.clientWidth - parseFloat(navStyle.paddingLeft) - parseFloat(navStyle.paddingRight) - 1;
+
+    let adminFull = 0;
+    let adminCompact = 0;
+    const admin = nav.querySelector(':scope > .store-menu__item--admin');
+    if (admin) {
+      // El texto se mide aunque esté oculto (sigue en el DOM, fuera del flujo).
+      const button = admin.querySelector('.store-menu__link');
+      const text = admin.querySelector('.store-menu__admin-text');
+      const textWidth = (text?.getBoundingClientRect().width ?? 0) + (button ? parseFloat(getComputedStyle(button).columnGap) || 0 : 0);
+      const current = outerWidth(admin);
+      adminCompact = this.compactAdmin() ? current : current - textWidth;
+      adminFull = adminCompact + textWidth;
+    }
+
+    const plan = fitStoreMenu({
+      available,
+      categories: Array.from(nav.querySelectorAll(':scope > .store-menu__item--category')).map(outerWidth),
+      fixed: outerWidth(nav.querySelector(':scope > .store-menu__item--wholesale')),
+      more: outerWidth(nav.querySelector(':scope > .store-menu__item--more')),
+      adminFull,
+      adminCompact
+    });
+
+    const visible = plan.visibleCategories >= this.menu().length ? Number.POSITIVE_INFINITY : plan.visibleCategories;
+    if (visible !== this.visibleCategoryCount() || plan.compactAdmin !== this.compactAdmin()) {
+      // Lo que se abrió en la distribución anterior puede haber cambiado de sitio.
+      this.closeMegaMenu();
+      this.visibleCategoryCount.set(visible);
+      this.compactAdmin.set(plan.compactAdmin);
+    }
   }
 
   isCategoryActive(item: CategoryMenuItem): boolean {

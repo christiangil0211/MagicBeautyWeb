@@ -163,23 +163,54 @@
         <i class="pi pi-shopping-bag"></i>
         Ver mi pedido
       </a>
+
+      <!-- Sobre este producto: cerca del precio para que se lea. En el celular
+           va antes de Cantidad (ver el orden en el scss). -->
+      @if (descriptionView(); as description) {
+        <section class="about" aria-labelledby="product-about-title">
+          <h2 class="about__title" id="product-about-title">
+            <i class="pi pi-sparkles" aria-hidden="true"></i>
+            Sobre este producto
+          </h2>
+
+          @if (description.text) {
+            <!-- El texto va completo en el HTML (SEO): "Leer más" solo quita el recorte de CSS. -->
+            <p
+              #aboutText
+              class="about__text"
+              id="product-about-text"
+              [class.about__text--clamped]="description.long && !descriptionExpanded()">{{ description.text }}</p>
+
+            @if (showDescriptionToggle()) {
+              <button
+                type="button"
+                class="about__toggle"
+                aria-controls="product-about-text"
+                [attr.aria-expanded]="descriptionExpanded()"
+                (click)="toggleDescription()">
+                {{ descriptionExpanded() ? 'Ver menos' : 'Leer más' }}
+                <i class="pi" [class.pi-chevron-down]="!descriptionExpanded()" [class.pi-chevron-up]="descriptionExpanded()" aria-hidden="true"></i>
+              </button>
+            }
+          }
+
+          @if (description.content) {
+            <p class="about__facts" [class.about__facts--alone]="!description.text">
+              <strong>Contenido:</strong> {{ description.content }}
+            </p>
+          }
+        </section>
+      }
+
+      <!-- Confianza: franja compacta, sin tarjeta. -->
+      <ul class="trust" aria-label="Por qué comprar en Magic Beauty">
+        <li><i class="pi pi-truck" aria-hidden="true"></i>Envíos a todo el país en 2 a 5 días</li>
+        <li><i class="pi pi-shield" aria-hidden="true"></i>Pagos seguros</li>
+        <li><i class="pi pi-verified" aria-hidden="true"></i>Productos 100% originales</li>
+        <li><i class="pi pi-headphones" aria-hidden="true"></i>Atención personalizada</li>
+      </ul>
     </div>
   </section>
-
-  <!-- Confianza -->
-  <section class="trust">
-    <div class="trust__item"><i class="pi pi-verified"></i><span>Producto original</span></div>
-    <div class="trust__item"><i class="pi pi-shield"></i><span>Compra segura</span></div>
-    <div class="trust__item"><i class="pi pi-headphones"></i><span>Atención personalizada</span></div>
-    <div class="trust__item"><i class="pi pi-truck"></i><span>Envíos a todo el país</span></div>
-  </section>
-
-  @if (item.description) {
-    <section class="description">
-      <h2>Descripción</h2>
-      <p>{{ item.description }}</p>
-    </section>
-  }
 
   @if (related().length > 0) {
     <section class="related">
