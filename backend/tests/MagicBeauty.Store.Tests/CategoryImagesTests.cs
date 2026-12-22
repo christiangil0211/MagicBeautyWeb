@@ -133,6 +133,17 @@ public class CategoryImagesTests
             Assert.Equal("existing-image", context.Category.ImageUrl);
         }
     }
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task SubcategoryFeaturedInHomeAcceptsHomeImage(int level)
+    {
+        using var context = new Context(level);
+        context.Category.ShowInHome = true;
+        var result = await context.Upload("home");
+        Assert.Equal(result.HomeImageUrl, context.Persisted("home"));
+    }
     [Fact]
     public async Task MovingCategoryPreservesExistingImagesAndAllowsExplicitCleanup()
     {
